@@ -30,10 +30,345 @@ import cProfile
 import pstats
 import platform
 import zipfile
+import sqlite3
+import math
+import importlib.util
+import glob 
 # ==========================================
 # ГЛОБАЛЬНЫЕ НАСТРОЙКИ СБОРКИ
 # True = Lite (без нейтронов), False = Full (со всеми модулями)
 # ==========================================
+THEME_DARK = """
+    QWidget { 
+        background-color: #0d1117; 
+        color: #c9d1d9; 
+        font-family: "Segoe UI", "Arial", sans-serif; 
+        font-size: 13px; 
+    }
+    
+    /* КРАСИВЫЕ ВКЛАДКИ */
+    QTabWidget::pane { 
+        border: 1px solid #30363d; 
+        border-radius: 6px; 
+        background-color: #0d1117; 
+        top: -1px; 
+    }
+    QTabBar::tab { 
+        background-color: #161b22; 
+        color: #8b949e; 
+        padding: 8px 16px; 
+        border: 1px solid #30363d; 
+        border-bottom: none; 
+        border-top-left-radius: 6px; 
+        border-top-right-radius: 6px; 
+        margin-right: 2px; 
+        margin-top: 4px; 
+    }
+    QTabBar::tab:selected { 
+        background-color: #0d1117; 
+        color: #58a6ff; 
+        border-top: 2px solid #f78166; 
+        font-weight: bold; 
+    }
+    QTabBar::tab:hover:!selected { 
+        background-color: #21262d; 
+        color: #c9d1d9; 
+    }
+    
+    /* КНОПКИ */
+    QPushButton { 
+        background-color: #21262d; 
+        color: #c9d1d9; 
+        border: 1px solid #30363d; 
+        border-radius: 6px; 
+        padding: 6px 12px; 
+    }
+    QPushButton:hover { 
+        background-color: #30363d; 
+        border: 1px solid #8b949e; 
+    }
+    QPushButton:pressed { 
+        background-color: #161b22; 
+    }
+    QPushButton:disabled { 
+        background-color: #161b22; 
+        color: #484f58; 
+        border: 1px solid #21262d; 
+    }
+    
+    /* ПОЛЯ ВВОДА */
+    QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { 
+        background-color: #0d1117; 
+        color: #c9d1d9; 
+        border: 1px solid #30363d; 
+        border-radius: 6px; 
+        padding: 6px 8px; 
+    }
+    QComboBox:hover, QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover { 
+        border: 1px solid #58a6ff; 
+    }
+    
+    /* ПОЛНОСТЬЮ УБИРАЕМ КНОПКИ У ЧИСЛОВЫХ ПОЛЕЙ */
+    QSpinBox::up-button, QDoubleSpinBox::up-button,
+    QSpinBox::down-button, QDoubleSpinBox::down-button {
+        width: 0px;
+        height: 0px;
+        border: none;
+        background: transparent;
+    }
+
+    /* КРАСИВАЯ СТРЕЛОЧКА У СПИСКОВ (БЕЗ СЕРОГО КВАДРАТА) */
+    QComboBox::drop-down {
+        subcontrol-origin: padding;
+        subcontrol-position: top right;
+        width: 24px;
+        border-left: none; /* Убираем разделительную линию */
+        background-color: transparent; /* Делаем фон прозрачным */
+    }
+    QComboBox::drop-down:hover {
+        background-color: transparent; /* Убираем заливку при наведении */
+    }
+    QComboBox::down-arrow {
+        image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M5 7L1 3h8L5 7z' fill='%23c9d1d9'/></svg>");
+        width: 10px;
+        height: 10px;
+    }
+    QComboBox::drop-down:hover {
+        background-color: #30363d;
+    }
+    QComboBox::down-arrow {
+        image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 10 10'><path d='M5 8L1 2h8L5 8z' fill='%23ffffff'/></svg>");
+        width: 12px;
+        height: 12px;
+    }
+    QComboBox QAbstractItemView { 
+        background-color: #161b22; 
+        color: #c9d1d9; 
+        selection-background-color: #1f6feb; 
+        selection-color: #ffffff; 
+        border: 1px solid #30363d; 
+    }
+    
+    /* ТАБЛИЦЫ И ТЕКСТ */
+    QTableWidget { 
+        background-color: #0d1117; 
+        color: #c9d1d9; 
+        gridline-color: #30363d; 
+        border: 1px solid #30363d; 
+        border-radius: 6px; 
+        selection-background-color: #1f6feb; 
+    }
+    QHeaderView::section { 
+        background-color: #161b22; 
+        color: #8b949e; 
+        border: 1px solid #30363d; 
+        padding: 4px; 
+    }
+    QTextEdit, QPlainTextEdit { 
+        background-color: #010409; 
+        color: #c9d1d9; 
+        border: 1px solid #30363d; 
+        border-radius: 6px; 
+        font-family: Consolas, monospace; 
+        selection-background-color: #1f6feb; 
+    }
+    
+    /* СКРОЛЛБАРЫ И МЕНЮ */
+    QScrollBar:vertical { 
+        border: none; 
+        background: #0d1117; 
+        width: 10px; 
+        margin: 0px; 
+    }
+    QScrollBar::handle:vertical { 
+        background: #30363d; 
+        min-height: 20px; 
+        border-radius: 5px; 
+    }
+    QScrollBar::handle:vertical:hover { 
+        background: #8b949e; 
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { 
+        border: none; 
+        background: none; 
+    }
+    QMenuBar { 
+        background-color: #0d1117; 
+        color: #c9d1d9; 
+    }
+    QMenuBar::item:selected { 
+        background-color: #161b22; 
+        color: #58a6ff; 
+    }
+    QMenu { 
+        background-color: #161b22; 
+        color: #c9d1d9; 
+        border: 1px solid #30363d; 
+    }
+    QMenu::item:selected { 
+        background-color: #1f6feb; 
+        color: #ffffff; 
+    }
+    QStatusBar { 
+        background-color: #161b22; 
+        color: #8b949e; 
+    }
+    
+    /* ПАНЕЛЬ ИНСТРУМЕНТОВ И ДОК-ПАНЕЛЬ */
+    QToolBar { 
+        background-color: #0d1117; 
+        border: none; 
+        spacing: 3px; 
+    }
+    QToolButton { 
+        background-color: transparent; 
+        border: none; 
+        border-radius: 4px; 
+        padding: 4px; 
+    }
+    QToolButton:hover { 
+        background-color: #30363d; 
+    }
+    QDockWidget { 
+        color: #58a6ff; 
+        font-weight: bold; 
+        border: 1px solid #30363d; 
+    }
+    QDockWidget::title { 
+        background: #161b22; 
+        text-align: left; 
+        padding-left: 5px; 
+    }
+"""
+
+THEME_LIGHT = """
+    QWidget { 
+        background-color: #ffffff; 
+        color: #24292f; 
+        font-family: "Segoe UI", "Arial", sans-serif; 
+        font-size: 13px; 
+    }
+    QTabWidget::pane { 
+        border: 1px solid #d0d7de; 
+        border-radius: 6px; 
+        background-color: #f6f8fa; 
+        top: -1px; 
+    }
+    QTabBar::tab { 
+        background-color: #ffffff; 
+        color: #57606a; 
+        padding: 8px 16px; 
+        border: 1px solid #d0d7de; 
+        border-bottom: none; 
+        border-top-left-radius: 6px; 
+        border-top-right-radius: 6px; 
+        margin-right: 2px; 
+        margin-top: 4px;
+    }
+    QTabBar::tab:selected { 
+        background-color: #f6f8fa; 
+        color: #0969da; 
+        border-top: 2px solid #fd8c73; 
+        font-weight: bold; 
+    }
+    QTabBar::tab:hover:!selected { 
+        background-color: #f3f4f6; 
+        color: #24292f; 
+    }
+    QPushButton { 
+        background-color: #f6f8fa; 
+        color: #24292f; 
+        border: 1px solid #d0d7de; 
+        border-radius: 6px; 
+        padding: 6px 12px; 
+    }
+    QPushButton:hover { 
+        background-color: #eaeef2; 
+        border: 1px solid #8c959f; 
+    }
+    
+    /* ПОЛЯ ВВОДА */
+    QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox, QTextEdit, QPlainTextEdit { 
+        background-color: #ffffff; 
+        color: #24292f; 
+        border: 1px solid #d0d7de; 
+        border-radius: 6px; 
+        padding: 6px 8px; 
+    }
+    
+    /* УБИРАЕМ КНОПКИ У СПИНБОКСОВ */
+    QSpinBox::up-button, QDoubleSpinBox::up-button,
+    QSpinBox::down-button, QDoubleSpinBox::down-button {
+        width: 0px;
+        height: 0px;
+        border: none;
+        background: transparent;
+    }
+
+    /* СВЕТЛАЯ ТЕМА: СТРЕЛОЧКА БЕЗ КВАДРАТА */
+    QComboBox::drop-down {
+        subcontrol-origin: padding;
+        subcontrol-position: top right;
+        width: 24px;
+        border-left: none;
+        background-color: transparent;
+    }
+    QComboBox::down-arrow {
+        image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'><path d='M5 7L1 3h8L5 7z' fill='%2324292f'/></svg>");
+        width: 10px;
+        height: 10px;
+    }
+    QComboBox::down-arrow {
+        image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 10 10'><path d='M5 8L1 2h8L5 8z' fill='%2324292f'/></svg>");
+        width: 12px;
+        height: 12px;
+    }
+    
+    QTableWidget { 
+        background-color: #ffffff; 
+        color: #24292f; 
+        gridline-color: #d0d7de; 
+        border: 1px solid #d0d7de; 
+        selection-background-color: #0969da; 
+    }
+    QHeaderView::section { 
+        background-color: #f6f8fa; 
+        color: #57606a; 
+        border: 1px solid #d0d7de; 
+        padding: 4px; 
+    }
+    QMenuBar { background-color: #ffffff; color: #24292f; }
+    QMenuBar::item:selected { background-color: #f6f8fa; color: #0969da; }
+    QMenu { background-color: #ffffff; color: #24292f; border: 1px solid #d0d7de; }
+    QMenu::item:selected { background-color: #0969da; color: #ffffff; }
+    QStatusBar { background-color: #f6f8fa; color: #57606a; }
+"""
+
+def apply_dark_theme_to_axes(fig, axes_list):
+    """Вспомогательная функция для перекраски графиков Matplotlib в темный стиль"""
+    fig.patch.set_facecolor('#161b22')
+    for ax in axes_list:
+        ax.set_facecolor('#0d1117')
+        ax.tick_params(colors='#8b949e', which='both')
+        ax.xaxis.label.set_color('#c9d1d9')
+        ax.yaxis.label.set_color('#c9d1d9')
+        ax.title.set_color('#58a6ff')
+        ax.grid(True, color='#30363d', linestyle='--', linewidth=0.5)
+        for spine in ax.spines.values():
+            spine.set_color('#30363d')
+
+def apply_dark_theme_to_axes(fig, axes_list):
+    fig.patch.set_facecolor('#161b22')
+    for ax in axes_list:
+        ax.set_facecolor('#0d1117')
+        ax.tick_params(colors='#8b949e', which='both')
+        ax.xaxis.label.set_color('#c9d1d9')
+        ax.yaxis.label.set_color('#c9d1d9')
+        ax.title.set_color('#58a6ff')
+        ax.grid(True, color='#30363d', linestyle='--', linewidth=0.5)
+        for spine in ax.spines.values():
+            spine.set_color('#30363d')
+
 LITE_MODE = False
 
 OUT = P.OUT_DIR
@@ -202,30 +537,36 @@ def generate_pdf_report(parent, title, params_dict, img_buf, filename="report.pd
         QtWidgets.QMessageBox.critical(parent, "Ошибка PDF", f"Не удалось создать PDF: {e}")
         return None
 
+DB_PATH = os.path.join(P.OUT_DIR, "prometheus.db")
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    c = conn.cursor()
+    c.execute('''CREATE TABLE IF NOT EXISTS history (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        timestamp TEXT,
+        module TEXT,
+        params TEXT,
+        result TEXT,
+        status TEXT
+    )''')
+    conn.commit()
+    conn.close()
+
 def log_calculation(module, params, result, status="success"):
-    """Сохраняет информацию о расчёте в историю (output/history.json)"""
-    path = os.path.join(P.OUT_DIR, "history.json")
-    history = []
-    if os.path.exists(path):
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                history = json.load(f)
-        except Exception: pass
-    
-    history.append({
-        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "module": module,
-        "params": params,
-        "result": result,
-        "status": status
-    })
-    
-    # Ограничиваем историю 500 записями
-    if len(history) > 500:
-        history = history[-500:]
-        
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2, ensure_ascii=False)
+    try:
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("INSERT INTO history (timestamp, module, params, result, status) VALUES (?, ?, ?, ?, ?)",
+                  (time.strftime("%Y-%m-%d %H:%M:%S"), module, json.dumps(params, ensure_ascii=False), 
+                   json.dumps(result, ensure_ascii=False), status))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f"ОШИБКА БАЗЫ ДАННЫХ: {e}")
+
+# Инициализируем БД при старте программы
+init_db()
     
 def log(msg): P.plog(msg)
 
@@ -261,31 +602,20 @@ def launch_3d_view(log_cb, mode="gamma", R=10.0, data=None, geom="Сфера"):
     plotter = pv.Plotter(); plotter.set_background('#1e1e1e')
     
     if mode == "gamma":
-        if geom == "Плоский слой":
-            # Рисуем параллелепипед (плоский слой)
-            box = pv.Box(bounds=(0, R, -R, R, -R, R))
-            plotter.add_mesh(box, color='#455a64', opacity=0.2, style='wireframe')
-            
-            # ФИКС: Центр сферы задается ВНУТРИ pv.Sphere, а не в add_mesh!
-            plotter.add_mesh(pv.Sphere(radius=R*0.05, center=(0,0,0)), color='red')
-            
-            # Направленный пучок вглубь слоя
-            for _ in range(300):
-                y = np.random.uniform(-R, R)
-                z = np.random.uniform(-R, R)
-                plotter.add_mesh(pv.Line((0, y, z), (R, y, z)), color='yellow', opacity=0.1)
-            plotter.show(title=f"3D Гамма (Плоский слой): R={R}")
-        else:
-            # Рисуем сферу
-            plotter.add_mesh(pv.Sphere(radius=R), color='#455a64', opacity=0.2, style='wireframe')
-            # ФИКС: Центр сферы задается ВНУТРИ pv.Sphere!
-            plotter.add_mesh(pv.Sphere(radius=R*0.05, center=(0,0,0)), color='red')
-            
-            for _ in range(200):
-                theta, phi = np.random.uniform(0, np.pi), np.random.uniform(0, 2*np.pi)
-                end = [R * np.sin(theta) * np.cos(phi), R * np.sin(theta) * np.sin(phi), R * np.cos(theta)]
-                plotter.add_mesh(pv.Line((0,0,0), end), color='yellow', opacity=0.1)
-            plotter.show(title=f"3D Гамма (Сфера): R={R}")
+        plotter.add_mesh(pv.Sphere(radius=R), color='#30363d', opacity=0.1, style='wireframe')
+        plotter.add_mesh(pv.Sphere(radius=R*0.05, center=(0,0,0)), color='red')
+        
+        if data is not None:
+            tracks, lengths = data
+            colors = ['#00ffcc', '#ff007f', '#ffd700', '#00bfff', '#ff4500', '#ffffff']
+            for i in range(len(tracks)):
+                length = lengths[i]
+                if length < 2: continue
+                points = tracks[i, :length]
+                color = colors[i % len(colors)]
+                plotter.add_mesh(pv.lines_from_points(points), color=color, line_width=2.5)
+                plotter.add_mesh(pv.Sphere(radius=0.1, center=points[0]), color='white')
+        plotter.show(title=f"3D Треки фотонов (R={R} см)")
             
     elif mode == "charged":
         if data is not None and len(data[0]) > 1:
@@ -405,12 +735,22 @@ class StatsTab(QtWidgets.QWidget):
         s.refresh_stats()
         
     def load_history(s):
-        path = os.path.join(P.OUT_DIR, "history.json")
-        if not os.path.exists(path): return []
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception: return []
+        conn = sqlite3.connect(DB_PATH)
+        c = conn.cursor()
+        c.execute("SELECT timestamp, module, params, result, status FROM history ORDER BY id DESC LIMIT 50")
+        rows = c.fetchall()
+        conn.close()
+        
+        history = []
+        for row in rows:
+            history.append({
+                "timestamp": row[0],
+                "module": row[1],
+                "params": json.loads(row[2]),
+                "result": json.loads(row[3]),
+                "status": row[4]
+            })
+        return history
     
     def refresh_stats(s):
         history = s.load_history()
@@ -487,14 +827,19 @@ class StatsTab(QtWidgets.QWidget):
         
         import csv
         try:
+            # encoding="utf-8-sig" нужен, чтобы Excel правильно читал кириллицу
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
-                writer = csv.writer(f, delimiter=";")
+                # Используем ; как разделитель для русской локали
+                writer = csv.writer(f, delimiter=";") 
                 writer.writerow(["Время", "Модуль", "Параметры", "Результат", "Время (сек)", "Статус"])
+                
                 for h in history:
-                    params = "; ".join(f"{k}={v}" for k, v in h.get("params", {}).items())
+                    # Меняем точку с запятой внутри параметров на запятую, чтобы не ломать CSV
+                    params = ", ".join(f"{k}={v}" for k, v in h.get("params", {}).items())
                     result = h.get("result", {})
+                    
                     writer.writerow([
-                        h.get("timestamp", ""),
+                        h.get("timestamp", "").replace(" ", " в "),
                         h.get("module", ""),
                         params,
                         result.get("summary", ""),
@@ -523,10 +868,14 @@ class StatsTab(QtWidgets.QWidget):
             "Вы уверены, что хотите удалить всю историю расчётов?",
             QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
         if reply == QtWidgets.QMessageBox.StandardButton.Yes:
-            path = os.path.join(P.OUT_DIR, "history.json")
-            if os.path.exists(path): os.remove(path)
+            conn = sqlite3.connect(DB_PATH)
+            c = conn.cursor()
+            c.execute("DELETE FROM history")
+            conn.commit()
+            conn.close()
+            
             s.refresh_stats()
-            s.console("[СТАТИСТИКА] История очищена.")
+            s.console("[СТАТИСТИКА] История в базе данных очищена.")
 class SandboxTab(QtWidgets.QWidget):
     def __init__(s, console):
         super().__init__(); s.console = console
@@ -605,30 +954,50 @@ class IdeTab(QtWidgets.QWidget):
         s.out_console.appendPlainText("Запуск...\n")
         
         import tempfile, subprocess, sys, os
+        import physics as P 
+        
         tmp_path = ""
         try:
-            # Создаем временный файл
             with tempfile.NamedTemporaryFile(delete=False, suffix=".py", mode="w", encoding="utf-8") as tmp:
                 tmp.write(code)
                 tmp_path = tmp.name
                 
-            # Запускаем через sys.executable (тот же Python, что и программа)
-            result = subprocess.run([sys.executable, tmp_path], capture_output=True, text=True, timeout=10)
+            base_dir = getattr(P, 'BASE_DIR', os.getcwd())
             
-            if result.stdout:
-                s.out_console.appendPlainText(result.stdout)
-            if result.stderr:
-                s.out_console.appendPlainText(f"ОШИБКА:\n{result.stderr}")
+            env = os.environ.copy()
+            env["PYTHONPATH"] = base_dir + os.pathsep + env.get("PYTHONPATH", "")
+            env["PYTHONIOENCODING"] = "utf-8"
+            env["PYTHONUNBUFFERED"] = "1"
+            
+            # Обратите внимание: мы убрали text=True. Теперь result.stdout — это байты.
+            result = subprocess.run(
+                [sys.executable, "-u", tmp_path], 
+                capture_output=True, 
+                timeout=20, 
+                cwd=base_dir, 
+                env=env
+            )
+            
+            # Декодируем байты вручную, принудительно используя UTF-8
+            stdout_text = result.stdout.decode("utf-8", errors="replace") if result.stdout else ""
+            stderr_text = result.stderr.decode("utf-8", errors="replace") if result.stderr else ""
+            
+            if stdout_text:
+                s.out_console.appendPlainText(stdout_text)
+            if stderr_text:
+                s.out_console.appendPlainText(f"\n--- STDERR ---\n{stderr_text}")
                 
+            s.out_console.appendPlainText(f"\n[Процесс завершен с кодом {result.returncode}]")
             s.console("[IDE] Скрипт выполнен.")
             
         except subprocess.TimeoutExpired:
-            s.out_console.appendPlainText("ОШИБКА: Превышено время выполнения (10 сек).")
+            s.out_console.appendPlainText("ОШИБКА: Превышено время выполнения (20 сек).")
         except Exception as e:
             s.out_console.appendPlainText(f"ОШИБКА ЗАПУСКА: {e}")
         finally:
             if tmp_path and os.path.exists(tmp_path):
-                os.remove(tmp_path)
+                try: os.remove(tmp_path)
+                except: pass
 
 # ==========================================
 # ВКЛАДКА: CLI
@@ -716,6 +1085,7 @@ class SliceDialog(QtWidgets.QDialog):
 class PopOutDialog(QtWidgets.QDialog):
     def __init__(self, fig, title="Визуализация", parent=None):
         super().__init__(parent); self.setWindowTitle(title); self.resize(1000, 800)
+        if parent: self.setStyleSheet(parent.styleSheet())
         self.fig = fig; self.original_canvas = parent.canvas if parent and hasattr(parent, 'canvas') else None
         self.original_limits = [(ax.get_xlim(), ax.get_ylim()) for ax in self.fig.axes]
         layout = QtWidgets.QVBoxLayout(self); self.canvas = FigureCanvas(fig); self.toolbar = NavToolbar(self.canvas, self)
@@ -917,16 +1287,29 @@ class LateralWorker(QtCore.QThread):
 class GammaTab(QtWidgets.QWidget):
     def __init__(s, console):
         super().__init__(); s.console=console; s.res=None; s.w=None; s.att_res=None; s.sel_mat = "air"; s.sel_iso = "Am-241"
-        root=QtWidgets.QHBoxLayout(s); p=QtWidgets.QWidget(); p.setFixedWidth(420); fl=QtWidgets.QFormLayout(p)
+        root = QtWidgets.QVBoxLayout(s)
+        splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        root.addWidget(splitter)
+        
+        # Оборачиваем левую панель в QScrollArea
+        scroll = QtWidgets.QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QtWidgets.QFrame.Shape.NoFrame)
+        scroll.setMinimumWidth(380)
+        scroll.setMaximumWidth(500)
+        
+        p = QtWidgets.QWidget()
+        fl = QtWidgets.QFormLayout(p)
+        scroll.setWidget(p)
         s.cb_geom = QtWidgets.QComboBox(); s.cb_geom.addItems(["Сфера", "Плоский слой"]); s.lbl_R = QtWidgets.QLabel("Радиус,см")
         btn_style = "background-color: #2b2b2b; color: #ffffff; text-align: left; padding-left: 10px; border: 1px solid #555555; border-radius: 4px;"
         s.btn_mat = QtWidgets.QPushButton("air"); s.btn_mat.setStyleSheet(btn_style); s.btn_mat.clicked.connect(s.select_material)
         s.btn_iso = QtWidgets.QPushButton("Am-241"); s.btn_iso.setStyleSheet(btn_style); s.btn_iso.clicked.connect(s.select_isotope)
         s.tbl_layers = QtWidgets.QTableWidget(3, 2); s.tbl_layers.setHorizontalHeaderLabels(["Материал", "Толщина,см"])
         s.tbl_layers.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
-        s.tbl_layers.verticalHeader().setDefaultSectionSize(35)
-        s.tbl_layers.setMinimumHeight(150) # Делаем таблицу повыше
-        s.tbl_layers.verticalHeader().setDefaultSectionSize(40) # Еще немного увеличиваем строки
+        s.tbl_layers.verticalHeader().setDefaultSectionSize(30)
+        s.tbl_layers.setMinimumHeight(110)
+        s.tbl_layers.verticalHeader().setDefaultSectionSize(40)
         def update_total_thickness(): s.sp_R.setValue(sum(s.tbl_layers.cellWidget(i, 1).value() for i in range(3))); s.validate()
         for i in range(3):
             # Создаем кнопку вместо выпадающего списка
@@ -958,33 +1341,87 @@ class GammaTab(QtWidgets.QWidget):
         b_polar = QtWidgets.QPushButton("📐 Полярный"); b_polar.setStyleSheet(b_style); b_polar.clicked.connect(s.show_polar_hist)
         b_att = QtWidgets.QPushButton("📉 Ослабление"); b_att.setStyleSheet(b_style); b_att.clicked.connect(s.run_attenuation)
         b_slice = QtWidgets.QPushButton("📏 1D-срез"); b_slice.setStyleSheet(b_style); b_slice.clicked.connect(s.show_slice)
+        b_gen = QtWidgets.QPushButton("🏗️ Сгенерировать защиту"); b_gen.setStyleSheet(b_style); b_gen.clicked.connect(s.auto_generate_layers)
+        btn_grid.addWidget(b_gen, 3, 1) # Добавляем в сетку
         b_err = QtWidgets.QPushButton("📊 Погрешность"); b_err.setStyleSheet(b_style); b_err.clicked.connect(s.run_error_estimation)
         btn_3d = QtWidgets.QPushButton("🚀 3D"); btn_3d.setStyleSheet(b_style); btn_3d.clicked.connect(lambda: launch_3d_view(s.console, mode="gamma", R=s.sp_R.value(), geom=s.cb_geom.currentText()))
-        btn_pop = QtWidgets.QPushButton("🔍 Развернуть"); btn_pop.setStyleSheet(b_style); btn_pop.clicked.connect(lambda: PopOutDialog(s.fig, "Гамма-модуль", s).exec())
+        
+        # Обновлено: Развернуть теперь работает для активной вкладки
+        btn_pop = QtWidgets.QPushButton("🔍 Развернуть"); btn_pop.setStyleSheet(b_style); btn_pop.clicked.connect(s.popout_current_tab)
+        
         btn_grid.addWidget(b_hist, 0, 0); btn_grid.addWidget(b_polar, 0, 1); btn_grid.addWidget(b_att, 1, 0); btn_grid.addWidget(b_slice, 1, 1); btn_grid.addWidget(btn_3d, 2, 0); btn_grid.addWidget(btn_pop, 2, 1)
         btn_grid.addWidget(b_err, 3, 0)
         fl.addRow(btn_grid)
-        s.pbar=QtWidgets.QProgressBar(); fl.addRow(s.pbar); root.addWidget(p)
-        s.fig=Figure(figsize=(10,10),tight_layout=True); s.a1=s.fig.add_subplot(221); s.a2=s.fig.add_subplot(222); s.a3=s.fig.add_subplot(223); s.a4=s.fig.add_subplot(224)
-        s.canvas=FigureCanvas(s.fig); g=QtWidgets.QWidget(); gl=QtWidgets.QVBoxLayout(g); s.toolbar_g = NavToolbar(s.canvas,s); gl.addWidget(s.toolbar_g); gl.addWidget(s.canvas); root.addWidget(g,1); s.validate()
+        s.pbar=QtWidgets.QProgressBar(); fl.addRow(s.pbar); splitter.addWidget(p)
+        
+        # =========================================================
+        # НОВАЯ ПРАВАЯ ПАНЕЛЬ: ВКЛАДКИ С ГРАФИКАМИ + ТАБЛИЦА ДАННЫХ
+        # =========================================================
+        right_splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Vertical)
+        s.plot_tabs = QtWidgets.QTabWidget()
+        
+        # Создаем 4 отдельные фигуры для вкладок
+        s.fig1 = Figure(tight_layout=True); s.a1 = s.fig1.add_subplot(111); s.canvas1 = FigureCanvas(s.fig1)
+        tab1 = QtWidgets.QWidget(); l1 = QtWidgets.QVBoxLayout(tab1); l1.setContentsMargins(0,0,0,0)
+        l1.addWidget(NavToolbar(s.canvas1, tab1)); l1.addWidget(s.canvas1); s.plot_tabs.addTab(tab1, "📈 Спектр источника")
+        
+        s.fig2 = Figure(tight_layout=True); s.a2 = s.fig2.add_subplot(111); s.canvas2 = FigureCanvas(s.fig2)
+        tab2 = QtWidgets.QWidget(); l2 = QtWidgets.QVBoxLayout(tab2); l2.setContentsMargins(0,0,0,0)
+        l2.addWidget(NavToolbar(s.canvas2, tab2)); l2.addWidget(s.canvas2); s.plot_tabs.addTab(tab2, "📉 Спектр утечки")
+        
+        s.fig3 = Figure(tight_layout=True); s.a3 = s.fig3.add_subplot(111); s.canvas3 = FigureCanvas(s.fig3)
+        tab3 = QtWidgets.QWidget(); l3 = QtWidgets.QVBoxLayout(tab3); l3.setContentsMargins(0,0,0,0)
+        l3.addWidget(NavToolbar(s.canvas3, tab3)); l3.addWidget(s.canvas3); s.plot_tabs.addTab(tab3, "🗺 2D Карта")
+        
+        s.fig4 = Figure(tight_layout=True); s.a4 = s.fig4.add_subplot(111); s.canvas4 = FigureCanvas(s.fig4)
+        tab4 = QtWidgets.QWidget(); l4 = QtWidgets.QVBoxLayout(tab4); l4.setContentsMargins(0,0,0,0)
+        l4.addWidget(NavToolbar(s.canvas4, tab4)); l4.addWidget(s.canvas4); s.plot_tabs.addTab(tab4, "📏 Профиль дозы")
+        
+        right_splitter.addWidget(s.plot_tabs)
+        
+        # Добавляем таблицу (используем ваш класс ResultTableWidget)
+        s.result_table = ResultTableWidget(["Глубина/Энергия", "Значение", "Примечание"])
+        right_splitter.addWidget(s.result_table)
+        
+        right_splitter.setSizes([700, 250]) # 70% на графики, 30% на таблицу
+        
+        splitter.addWidget(right_splitter)
+        splitter.setSizes([420, 800])
+        s.validate()
+        
     def select_material(s):
         dlg = SelectorDialog("Материал", P.GAMMA_MATS, "material_gamma", s)
         if dlg.exec(): s.sel_mat = dlg.list_widget.currentItem().text(); s.btn_mat.setText(s.sel_mat)
+        
     def select_layer_material(s, btn):
         dlg = SelectorDialog("Материал слоя", P.GAMMA_MATS, "material_gamma", s)
         if dlg.exec(): 
             sel = dlg.list_widget.currentItem()
-            if sel:
-                btn.setText(sel.text())
+            if sel: btn.setText(sel.text())
+            
     def select_isotope(s):
         dlg = SelectorDialog("Изотоп", P.ISOTOPES, "isotope", s)
         if dlg.exec(): s.sel_iso = dlg.list_widget.currentItem().text(); s.btn_iso.setText(s.sel_iso)
+        
     def validate(s):
         ok = True
         if s.sp_n.value() < 1000 or s.sp_R.value() <= 0: ok = False
         if s.cb_geom.currentText() == "Плоский слой":
             if sum(s.tbl_layers.cellWidget(i, 1).value() for i in range(3)) <= 0: ok = False
         s.btn.setEnabled(ok)
+        
+    def auto_generate_layers(s):
+        if s.cb_geom.currentText() != "Плоский слой":
+            return s.console("[ГАММА] Переключитесь в режим 'Плоский слой'.")
+        total = s.sp_R.value()
+        n = 3
+        mats = ["lead", "polyethylene", "concrete"]
+        thick = total / n
+        for i in range(n):
+            s.tbl_layers.cellWidget(i, 0).setText(mats[i % len(mats)])
+            s.tbl_layers.cellWidget(i, 1).setValue(thick)
+        s.console(f"[ГАММА] Защита: {n} слоев по {thick:.2f} см (свинец/полиэтилен/бетон).")
+        
     def run(s):
         if s.w and s.w.isRunning(): return s.console("[ГАММА] Уже идёт расчёт.")
         layers = []
@@ -999,16 +1436,16 @@ class GammaTab(QtWidgets.QWidget):
         s.p={"mat":mat,"R":R,"spec_lines":spec,"n_hist":s.sp_n.value(),"seed":s.sp_seed.value(), "geom": "slab" if s.cb_geom.currentText() == "Плоский слой" else "sphere", "layers": layers if layers else None}
         s.btn.setEnabled(False); s.pbar.setValue(0); s.console(f"[ГАММА] старт: N={s.sp_n.value()}")
         s.w=GammaWorker(s.p); s.w.prog.connect(lambda f:s.pbar.setValue(int(f*100))); s.w.done.connect(s.ok); s.w.fail.connect(s.err); s.w.start()
+        
     def err(s,m): 
-        s.btn.setEnabled(True)
-        s.validate()
-        s.console("[ГАММА] ОШИБКА: "+m)
+        s.btn.setEnabled(True); s.validate(); s.console("[ГАММА] ОШИБКА: "+m)
         
         # Отправка ошибки в Discord (System Alerts)
         parent_main = s.window()
         if hasattr(parent_main, 'sys_webhook') and parent_main.sys_webhook:
             send_discord_notification(parent_main.sys_webhook, "⚠️ Ошибка расчета", f"Модуль: Гамма\nОшибка: `{m}`")
         log_calculation("Гамма", {"материал": s.sel_mat}, {"summary": m[:100]}, status="error")
+        
     def ok(s,r):
         s.res=r; s.btn.setEnabled(True); s.validate(); s.pbar.setValue(100)
         
@@ -1027,15 +1464,32 @@ class GammaTab(QtWidgets.QWidget):
             abs_res = P.absolute_dose(r, s.sp_act.value(), s.cb_au.currentText(), s.sp_t.value(), s.cb_tu.currentText(), True, s.sel_iso)
             s.console(f"  Абс. доза: {abs_res['dose_abs']:.3e} Зв"); r.update(abs_res)
             
+        # Очистка и отрисовка 4-х независимых графиков
         s.a1.clear(); s.a2.clear(); s.a3.clear(); s.a4.clear()
+        
         if len(r["src"]): s.a1.hist(r["src"],bins=40,color="seagreen"); s.a1.set_title("Спектр источника")
         if len(r["leak"]): s.a2.hist(r["leak"],bins=50,color="steelblue"); s.a2.set_title("Спектр утечки")
+        
         g2=r["grid"].copy(); pos=g2[g2>0]; vmin=pos.min() if pos.size else 1e-12; g2[g2<=0]=vmin
         extent = [0,r["R"],-r["R"],r["R"]] if r["geom"] == "slab" else [-r["R"],r["R"],-r["R"],r["R"]]
         s.a3.imshow(g2,origin="lower",extent=extent,cmap="inferno",norm=LogNorm(vmin=vmin,vmax=g2.max()), interpolation='nearest'); s.a3.set_title("2D карта")
+        
         s.a4.plot(r["r"],r["rad_dose"],"o-",color="darkorange"); s.a4.set_title("Профиль дозы")
         if np.any(r["rad_dose"]>0): s.a4.set_yscale("log")
-        s.canvas.draw()
+        
+        s.canvas1.draw(); s.canvas2.draw(); s.canvas3.draw(); s.canvas4.draw()
+        
+        # --- ЗАПОЛНЕНИЕ ТАБЛИЦЫ ДАННЫХ ---
+        table_data = []
+        # Берем каждую N-ю точку для таблицы, чтобы не перегружать
+        step = max(1, len(r["r"]) // 20)
+        for i in range(0, len(r["r"]), step):
+            table_data.append([f"{r['r'][i]:.2f}", f"{r['rad_dose'][i]:.3e} Гр", "Профиль"])
+        
+        # Добавляем общую инфу в начало
+        table_data.insert(0, ["ИТОГ:", f"Доза: {r['dose_detector']:.3e}", "Гр/ч"])
+        table_data.insert(1, ["БУГЕР:", f"{sim_escape:.4f}", f"Теория: {theor_escape:.4f}"])
+        s.result_table.set_data(table_data)
         
         # --- ОТПРАВКА В DISCORD (Красивая таблица) ---
         parent_main = s.window()
@@ -1047,57 +1501,49 @@ class GammaTab(QtWidgets.QWidget):
                 {"name": "🌫️ Фото/Комптон/Пары", "value": f"{r['nph']} / {r['nco']} / {r['npa']}", "inline": True},
                 {"name": "🛡️ Бугер (модель/теория)", "value": f"{r['nlk_uncoll']/r['n']:.4f} / {r['theor_escape']:.4f}", "inline": True}
             ]
-            send_discord_notification(
-                parent_main.rad_webhook, 
-                "Гамма-расчет завершен", 
-                f"Расчет в материале `{s.sel_mat}` успешно завершен.", 
-                fields=fields
-            )
+            send_discord_notification(parent_main.rad_webhook, "Гамма-расчет завершен", f"Расчет в материале `{s.sel_mat}` успешно завершен.", fields=fields)
+        
         # --- ЛОГИРОВАНИЕ В СТАТИСТИКУ ---
-        log_calculation(
-            "Гамма",
-            {"материал": s.sel_mat, "изотоп": s.sel_iso, "историй": s.sp_n.value()},
-            {"time": r.get("elapsed_time", 0), "summary": f"Доза: {r['dose_detector']:.3e} Гр/ч"}
-        )
+        log_calculation("Гамма", {"материал": s.sel_mat, "изотоп": s.sel_iso, "историй": s.sp_n.value()}, {"time": r.get("elapsed_time", 0), "summary": f"Доза: {r['dose_detector']:.3e} Гр/ч"})
+
+    # Метод для разворота текущей активной вкладки
+    def popout_current_tab(s):
+        idx = s.plot_tabs.currentIndex()
+        figs = [s.fig1, s.fig2, s.fig3, s.fig4]
+        titles = ["Спектр источника", "Спектр утечки", "2D Карта", "Профиль дозы"]
+        PopOutDialog(figs[idx], titles[idx], s).exec()
+
     def show_coll_hist(s):
         if not s.res: return
         fig = Figure(figsize=(8, 6), tight_layout=True); ax = fig.add_subplot(111)
         ax.bar(np.arange(len(s.res["coll_hist"])), s.res["coll_hist"], color="teal"); ax.set_title("Гистограмма столкновений")
-        
-        # ФИКС: Создаем окно, задаем заголовок, привязываем canvas и показываем
         win = QtWidgets.QDialog(s); win.setWindowTitle("Гистограмма столкновений"); win.resize(800, 600)
         canvas = FigureCanvas(fig); layout = QtWidgets.QVBoxLayout(win); layout.addWidget(canvas); canvas.draw(); win.exec()
+        
     def show_polar_hist(s):
         if not s.res: return
         fig = Figure(figsize=(8, 8), tight_layout=True); ax = fig.add_subplot(111, projection='polar')
-        
-        # ФИКС: Сдвигаем цифры радиальной оси на 225 градусов (в пустую зону)
         ax.set_rlabel_position(225) 
-        
         hist = s.res["theta_hist"]; angles = np.arccos((np.arange(90) + 0.5) / 45 - 1); ax.bar(angles, hist, width=np.pi/90, color="darkred")
-        
-        # ФИКС: Задаем заголовок окна
         win = QtWidgets.QDialog(s); win.setWindowTitle("Полярная диаграмма рассеяния"); win.resize(800, 800)
         canvas = FigureCanvas(fig); layout = QtWidgets.QVBoxLayout(win); layout.addWidget(canvas); canvas.draw(); win.exec()
+        
     def run_attenuation(s):
         s.att_res = None; mat = P.make_gamma_mat(s.sel_mat); spec = P.ISOTOPES[s.sel_iso]["lines"]; thick = np.linspace(0, 20, 11)
         s.w_att = AttenuationWorker(mat, spec, 10000, thick); s.w_att.done.connect(s.show_attenuation_plot); s.w_att.start()
+        
     def show_attenuation_plot(s, results):
         s.att_res = results
         fig = Figure(figsize=(8, 6), tight_layout=True); ax = fig.add_subplot(111)
         x = [r[0] for r in results]; ax.plot(x, [r[1] for r in results], 'o-', label='Модель'); ax.plot(x, [r[2] for r in results], '--', color='red', label='Теория')
-        ax.set_yscale("log"); ax.legend(); ax.grid(alpha=0.3)
-        
-        # ФИКС: Добавляем подписи осей
-        ax.set_xlabel("Толщина слоя, см")
-        ax.set_ylabel("Относительная интенсивность $I/I_0$")
-        
-        # ФИКС: Задаем заголовок окна
+        ax.set_yscale("log"); ax.legend(); ax.grid(alpha=0.3); ax.set_xlabel("Толщина слоя, см"); ax.set_ylabel("Относительная интенсивность $I/I_0$")
         win = QtWidgets.QDialog(s); win.setWindowTitle("Закон Бугера"); win.resize(800, 600)
         canvas = FigureCanvas(fig); layout = QtWidgets.QVBoxLayout(win); layout.addWidget(canvas); canvas.draw(); win.exec()
+        
     def show_slice(s):
         if not s.res: return s.console("[ВИЗУАЛИЗАЦИЯ] Сначала выполните расчет!")
         dlg = SliceDialog(s.res["grid"], s.res["R"], s.res["geom"], s); dlg.exec()
+        
     def export_data(s):
         if not s.res: return
         path, _ = QtWidgets.QFileDialog.getSaveFileName(s, "Сохранить", "report", "HTML (*.html);;JSON (*.json);;CSV (*.csv);;NumPy (*.npy)")
@@ -1108,21 +1554,31 @@ class GammaTab(QtWidgets.QWidget):
             elif path.endswith('.json'):
                 with open(path, "w", encoding="utf-8") as f: json.dump(make_json_serializable(s.res), f)
             elif path.endswith('.html'):
-                img_main = fig_to_base64(s.fig)
+                # Для HTML используем первый график (или можно собрать все 4)
+                img_main = fig_to_base64(s.fig4) # Профиль дозы самый показательный
                 html = f"<html><body><h1>Отчет</h1><img src='data:image/png;base64,{img_main}'></body></html>"
                 with open(path, "w", encoding="utf-8") as f: f.write(html)
             s.console(f"[ЭКСПОРТ] Сохранено в {path}")
         except Exception as e: s.console(f"[ЭКСПОРТ] ОШИБКА: {e}")       
         
     def export_pdf(s):
-        if not s.res: 
-            return s.console("[PDF] Сначала выполните расчет!")
-        
+        if not s.res: return s.console("[PDF] Сначала выполните расчет!")
         try:
             import io
             buf = io.BytesIO()
-            s.fig.savefig(buf, format='png', dpi=150, bbox_inches='tight')
-            buf.seek(0)
+            # Временно собираем 4 графика в одну фигуру для PDF
+            fig_pdf = Figure(figsize=(10, 8), tight_layout=True)
+            ax1 = fig_pdf.add_subplot(221); ax2 = fig_pdf.add_subplot(222); ax3 = fig_pdf.add_subplot(223); ax4 = fig_pdf.add_subplot(224)
+            
+            # Копируем данные на новую фигуру (перерисовываем быстро)
+            if len(s.res["src"]): ax1.hist(s.res["src"],bins=40,color="seagreen"); ax1.set_title("Спектр источника")
+            if len(s.res["leak"]): ax2.hist(s.res["leak"],bins=50,color="steelblue"); ax2.set_title("Спектр утечки")
+            g2=s.res["grid"].copy(); pos=g2[g2>0]; vmin=pos.min() if pos.size else 1e-12; g2[g2<=0]=vmin
+            extent = [0,s.res["R"],-s.res["R"],s.res["R"]] if s.res["geom"] == "slab" else [-s.res["R"],s.res["R"],-s.res["R"],s.res["R"]]
+            ax3.imshow(g2,origin="lower",extent=extent,cmap="inferno",norm=LogNorm(vmin=vmin,vmax=g2.max())); ax3.set_title("2D карта")
+            ax4.plot(s.res["r"],s.res["rad_dose"],"o-",color="darkorange"); ax4.set_title("Профиль дозы")
+            
+            fig_pdf.savefig(buf, format='png', dpi=150, bbox_inches='tight'); buf.seek(0)
             
             params = {
                 "Материал": s.sel_mat,
@@ -1131,17 +1587,8 @@ class GammaTab(QtWidgets.QWidget):
                 "Доза (детектор)": f"{s.res['dose_detector']:.3e} Гр/ч"
             }
             
-            path = generate_pdf_report(
-                parent=s, 
-                title="Гамма-модуль", 
-                params_dict=params, 
-                img_buf=buf, 
-                filename="gamma_report.pdf"
-            )
-            
-            if path: 
-                s.console(f"[PDF] Отчет успешно сохранен в {path}")
-                
+            path = generate_pdf_report(parent=s, title="Гамма-модуль", params_dict=params, img_buf=buf, filename="gamma_report.pdf")
+            if path: s.console(f"[PDF] Отчет успешно сохранен в {path}")
         except Exception as e:
             s.console(f"[PDF] ОШИБКА: {e}")
 
@@ -1199,7 +1646,8 @@ class GammaTab(QtWidgets.QWidget):
 class ChargedTab(QtWidgets.QWidget):
     def __init__(s, console):
         super().__init__(); s.console=console; s.res=None; s.sel_mat = "вода"; s.lat_dlg = None
-        root=QtWidgets.QHBoxLayout(s); p=QtWidgets.QWidget(); p.setFixedWidth(450); fl=QtWidgets.QFormLayout(p)
+        root=QtWidgets.QVBoxLayout(s); splitter=QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal); root.addWidget(splitter)
+        p=QtWidgets.QWidget(); fl=QtWidgets.QFormLayout(p)
         s.cb_p=QtWidgets.QComboBox(); s.cb_p.addItems(P.PARTICLES.keys()); s.cb_mode = QtWidgets.QComboBox(); s.cb_mode.addItems(["База данных", "Ручной ввод"]); s.cb_mode.currentIndexChanged.connect(s.toggle_mode)
         btn_style = "background-color: #2b2b2b; color: #ffffff; text-align: left; padding-left: 10px; border: 1px solid #555555; border-radius: 4px;"
         s.btn_mat = QtWidgets.QPushButton("вода"); s.btn_mat.setStyleSheet(btn_style); s.btn_mat.clicked.connect(s.select_material)
@@ -1246,9 +1694,11 @@ class ChargedTab(QtWidgets.QWidget):
         btn_layout.addWidget(btn_pdf, 2, 1)
         
         fl.addRow(btn_layout)
-        root.addWidget(p)
+        splitter.addWidget(p)
         s.fig=Figure(figsize=(10,8),tight_layout=True); s.a1=s.fig.add_subplot(221); s.a2=s.fig.add_subplot(222); s.a3=s.fig.add_subplot(223); s.a4=s.fig.add_subplot(224)
-        s.canvas=FigureCanvas(s.fig); g=QtWidgets.QWidget(); gl=QtWidgets.QVBoxLayout(g); s.toolbar_g = NavToolbar(s.canvas,s); gl.addWidget(s.toolbar_g); gl.addWidget(s.canvas); root.addWidget(g,1); s.toggle_mode(); s.update_mat_info()
+        s.canvas=FigureCanvas(s.fig); g=QtWidgets.QWidget(); gl=QtWidgets.QVBoxLayout(g); s.toolbar_g = NavToolbar(s.canvas,s); gl.addWidget(s.toolbar_g); gl.addWidget(s.canvas); splitter.addWidget(g)
+        splitter.setSizes([450, 800])
+        s.toggle_mode(); s.update_mat_info()
     def toggle_mode(s):
         is_manual = (s.cb_mode.currentIndex() == 1); s.btn_mat.setVisible(not is_manual); s.lbl_mat_info.setVisible(not is_manual)
         for w in [s.lbl_Z, s.sp_Z, s.lbl_A, s.sp_A, s.lbl_rho, s.sp_rho, s.lbl_I, s.sp_I]: w.setVisible(is_manual)
@@ -1466,6 +1916,38 @@ class ChargedTab(QtWidgets.QWidget):
         canvas = FigureCanvas(fig); layout = QtWidgets.QVBoxLayout(win)
         layout.addWidget(canvas); canvas.draw(); win.exec()
 
+class ResultTableWidget(QtWidgets.QTableWidget):
+    def __init__(self, headers):
+        super().__init__(0, len(headers))
+        self.setHorizontalHeaderLabels(headers)
+        self.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
+        self.verticalHeader().setVisible(False)
+        self.setEditTriggers(QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows)
+        self.setStyleSheet("""
+            QTableWidget {
+                background-color: #0d1117;
+                color: #c9d1d9;
+                gridline-color: #30363d;
+                border: 1px solid #30363d;
+                font-family: Consolas;
+            }
+            QHeaderView::section {
+                background-color: #161b22;
+                color: #8b949e;
+                border: 1px solid #30363d;
+                font-weight: bold;
+            }
+        """)
+
+    def set_data(self, data_list):
+        self.setRowCount(0)
+        for row_idx, row_data in enumerate(data_list):
+            self.insertRow(row_idx)
+            for col_idx, val in enumerate(row_data):
+                item = QtWidgets.QTableWidgetItem(str(val))
+                item.setTextAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+                self.setItem(row_idx, col_idx, item)
 class ModeratorWorker(QtCore.QThread):
     done = QtCore.Signal(list)
     msg = QtCore.Signal(str)
@@ -1499,10 +1981,199 @@ class ModeratorWorker(QtCore.QThread):
                 s.msg.emit(f"[НЕЙТРОНЫ] Ошибка для {mat}: {e}")
         s.done.emit(results)
 
+class SweepWorker(QtCore.QThread):
+    done = QtCore.Signal(list)
+    fail = QtCore.Signal(str)
+    prog = QtCore.Signal(int, float) # (номер итерации, прогресс)
+
+    def __init__(s, mat_name, iso_name, t_start, t_end, t_step, n_hist):
+        super().__init__()
+        s.mat_name = mat_name; s.iso_name = iso_name
+        s.t_start = t_start; s.t_end = t_end; s.t_step = t_step
+        s.n_hist = n_hist
+
+    def run(s):
+        try:
+            mat = P.make_gamma_mat(s.mat_name)
+            spec = P.ISOTOPES[s.iso_name]["lines"]
+            
+            # Средняя энергия для расчета теоретического коэффициента
+            mean_E = np.mean([line[0] for line in spec])
+            mu_macro = mat.macro(max(mean_E, mat.Emin))
+            
+            thicknesses = np.arange(s.t_start, s.t_end + s.t_step/2, s.t_step)
+            results = []
+            
+            for i, thick in enumerate(thicknesses):
+                s.prog.emit(i, i / len(thicknesses))
+                
+                res = P.gamma_mc(mat=mat, R=thick, spec_lines=spec, n_hist=s.n_hist, 
+                                 geom="slab", layers=[(mat, thick)])
+                
+                if res:
+                    # ИСПОЛЬЗУЕМ nlk_uncoll (только нерассеянные фотоны), чтобы совпасть с теорией
+                    transmission_mc = res["nlk_uncoll"] / res["n"] if res["n"] > 0 else 0.0
+                    transmission_theory = float(np.exp(-mu_macro * thick))
+                    results.append((thick, transmission_mc, transmission_theory, mu_macro))
+            
+            s.done.emit(results)
+        except Exception as e:
+            s.fail.emit(f"{type(e).__name__}: {e}")
+
+
+class SweepTab(QtWidgets.QWidget):
+    def __init__(s, console):
+        super().__init__(); s.console = console; s.w = None
+        root = QtWidgets.QVBoxLayout(s)
+        
+        main_splitter = QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal)
+        root.addWidget(main_splitter)
+
+        # --- Левая панель (Настройки) ---
+        p = QtWidgets.QWidget(); fl = QtWidgets.QFormLayout(p)
+        
+        s.btn_mat = QtWidgets.QPushButton("lead"); s.btn_mat.clicked.connect(s.select_mat)
+        s.btn_iso = QtWidgets.QPushButton("Cs-137"); s.btn_iso.clicked.connect(s.select_iso)
+        
+        s.sp_start = QtWidgets.QDoubleSpinBox(); s.sp_start.setRange(0.1, 100); s.sp_start.setValue(1.0)
+        s.sp_end = QtWidgets.QDoubleSpinBox(); s.sp_end.setRange(0.2, 100); s.sp_end.setValue(10.0)
+        s.sp_step = QtWidgets.QDoubleSpinBox(); s.sp_step.setRange(0.1, 10); s.sp_step.setValue(1.0)
+        s.sp_n = QtWidgets.QSpinBox(); s.sp_n.setRange(1000, 1_000_000); s.sp_n.setValue(50000)
+        
+        s.btn_run = QtWidgets.QPushButton("▶ Запустить Sweep")
+        s.btn_run.setStyleSheet("background:#1565c0;color:white;font-weight:bold;padding:6px;")
+        s.btn_run.clicked.connect(s.run)
+        
+        s.pbar = QtWidgets.QProgressBar(); s.pbar.setValue(0)
+        s.lbl_stats = QtWidgets.QLabel("Ожидание расчета...")
+        s.lbl_stats.setStyleSheet("font-weight: bold; color: #58a6ff; font-size: 14px; padding: 10px; background: #161b22; border-radius: 6px;")
+        s.lbl_stats.setWordWrap(True)
+        
+        fl.addRow("Материал:", s.btn_mat)
+        fl.addRow("Изотоп:", s.btn_iso)
+        fl.addRow("Толщина от (см):", s.sp_start)
+        fl.addRow("Толщина до (см):", s.sp_end)
+        fl.addRow("Шаг (см):", s.sp_step)
+        fl.addRow("Историй на шаг:", s.sp_n)
+        fl.addRow(s.btn_run)
+        fl.addRow(s.pbar)
+        fl.addRow(s.lbl_stats)
+        
+        # --- Правая панель (График + Таблица) ---
+        right_widget = QtWidgets.QWidget()
+        right_layout = QtWidgets.QVBoxLayout(right_widget)
+        
+        s.fig = Figure(figsize=(8, 6), tight_layout=True)
+        s.canvas = FigureCanvas(s.fig)
+        
+        s.table = QtWidgets.QTableWidget()
+        s.table.setColumnCount(4)
+        s.table.setHorizontalHeaderLabels(["Толщина (см)", "Доза (Гр/ч)", "Пропускание I/I0 (%)", "ln(I/I0)"])
+        s.table.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
+        
+        right_layout.addWidget(s.canvas)
+        right_layout.addWidget(s.table)
+        
+        main_splitter.addWidget(p)
+        main_splitter.addWidget(right_widget)
+        main_splitter.setSizes([350, 800])
+        
+        s.sel_mat = "lead"; s.sel_iso = "Cs-137"
+
+    def select_mat(s):
+        dlg = SelectorDialog("Материал", P.GAMMA_MATS, "material_gamma", s)
+        if dlg.exec(): s.sel_mat = dlg.list_widget.currentItem().text(); s.btn_mat.setText(s.sel_mat)
+
+    def select_iso(s):
+        dlg = SelectorDialog("Изотоп", P.ISOTOPES, "isotope", s)
+        if dlg.exec(): s.sel_iso = dlg.list_widget.currentItem().text(); s.btn_iso.setText(s.sel_iso)
+
+    def run(s):
+        if s.w and s.w.isRunning(): return
+        s.btn_run.setEnabled(False); s.pbar.setValue(0)
+        s.lbl_stats.setText("Идет расчет...")
+        s.console(f"[SWEEP] Запуск серии расчетов для {s.sel_mat}...")
+        
+        s.w = SweepWorker(s.sel_mat, s.sel_iso, s.sp_start.value(), s.sp_end.value(), s.sp_step.value(), s.sp_n.value())
+        s.w.prog.connect(lambda i, p: s.pbar.setValue(int(p*100)))
+        s.w.done.connect(s.show_plot)
+        s.w.fail.connect(lambda e: s.console(f"[SWEEP] ОШИБКА: {e}"))
+        s.w.start()
+
+    def show_plot(s, results):
+        s.btn_run.setEnabled(True); s.pbar.setValue(100)
+        s.console("[SWEEP] Расчет завершен. Обработка данных.")
+        
+        s.fig.clear()
+        
+        # Распаковываем результаты
+        x = np.array([r[0] for r in results])
+        y_mc = np.array([r[1] for r in results]) * 100  # В проценты
+        y_theory = np.array([r[2] for r in results]) * 100
+        mu = results[0][3] if results else 0.0
+        
+        if len(x) == 0: return
+        
+        # --- График 1: Пропускание (полулогарифмический масштаб) ---
+        ax1 = s.fig.add_subplot(121)
+        ax1.plot(x, y_mc, 'o-', color='crimson', label='Монте-Карло')
+        ax1.plot(x, y_theory, 'b--', label=f'Экспонента (μ={mu:.3f} см⁻¹)')
+        ax1.set_yscale('log')  # Логарифмический масштаб по Y
+        ax1.set_xlabel("Толщина защиты, см")
+        ax1.set_ylabel("Пропускание, % (лог. шкала)")
+        ax1.set_title("Кривая ослабления")
+        ax1.legend()
+        ax1.grid(alpha=0.3, which="both")
+        
+        # --- График 2: ln(I/I0) от толщины ---
+        ax2 = s.fig.add_subplot(122)
+        # Защита от логарифма нуля
+        ln_mc = np.log(np.maximum(y_mc / 100, 1e-10))
+        ln_theory = np.log(np.maximum(y_theory / 100, 1e-10))
+        
+        ax2.plot(x, ln_mc, 'o-', color='crimson', label='Монте-Карло')
+        ax2.plot(x, ln_theory, 'b--', label=f'Теория (наклон = -μ)')
+        ax2.set_xlabel("Толщина защиты, см")
+        ax2.set_ylabel("ln(I/I₀)")
+        ax2.set_title("Линейная аппроксимация (экспонента)")
+        ax2.legend()
+        ax2.grid(alpha=0.3)
+        
+        s.fig.tight_layout()
+        s.canvas.draw()
+        
+        # --- Расчет дополнительных параметров ---
+        hvl = math.log(2) / mu if mu > 0 else 0.0
+        tvl = math.log(10) / mu if mu > 0 else 0.0
+        
+        stats_text = (
+            f"μ (коэф. ослабления) = {mu:.4f} см⁻¹\n"
+            f"HVL (слой 1/2) = {hvl:.2f} см\n"
+            f"TVL (слой 1/10) = {tvl:.2f} см"
+        )
+        s.lbl_stats.setText(stats_text)
+        
+        # --- Заполнение таблицы ---
+        # ВАЖНО: Исправляем заголовки, чтобы они соответствовали данным
+        s.table.setHorizontalHeaderLabels([
+            "Толщина (см)", 
+            "Пропускание (МК) %", 
+            "Пропускание (Теория) %", 
+            "ln(I/I0)"
+        ])
+        
+        s.table.setRowCount(len(x))
+        for i, (thick, mc, theory) in enumerate(zip(x, y_mc, y_theory)):
+            s.table.setItem(i, 0, QtWidgets.QTableWidgetItem(f"{thick:.2f}"))
+            s.table.setItem(i, 1, QtWidgets.QTableWidgetItem(f"{mc:.2f}"))
+            s.table.setItem(i, 2, QtWidgets.QTableWidgetItem(f"{theory:.2f}"))
+            s.table.setItem(i, 3, QtWidgets.QTableWidgetItem(f"{np.log(mc/100) if mc>0 else 0:.3f}"))
+
 class NeutronTab(QtWidgets.QWidget):
     def __init__(s, console):
         super().__init__(); s.console=console; s.w=None; s.sel_mat = "water"
-        root=QtWidgets.QHBoxLayout(s); p=QtWidgets.QWidget(); p.setFixedWidth(400); fl=QtWidgets.QFormLayout(p)
+        root=QtWidgets.QVBoxLayout(s); splitter=QtWidgets.QSplitter(QtCore.Qt.Orientation.Horizontal); root.addWidget(splitter)
+        p=QtWidgets.QWidget(); fl=QtWidgets.QFormLayout(p)
         
         s.btn_m = QtWidgets.QPushButton("water")
         s.btn_m.setStyleSheet("background-color: #2b2b2b; color: #ffffff; text-align: left; padding-left: 10px; border: 1px solid #555555; border-radius: 4px;")
@@ -1553,10 +2224,10 @@ class NeutronTab(QtWidgets.QWidget):
         btn_layout.addWidget(btn_pdf, 2, 0, 1, 2)
         
         fl.addRow(btn_layout)
-        
-        root.addWidget(p)
+        splitter.addWidget(p)
         s.fig=Figure(figsize=(10,8),tight_layout=True); s.a1=s.fig.add_subplot(211); s.a2=s.fig.add_subplot(212)
-        s.canvas=FigureCanvas(s.fig); g=QtWidgets.QWidget(); gl=QtWidgets.QVBoxLayout(g); s.toolbar_g = NavToolbar(s.canvas,s); gl.addWidget(s.toolbar_g); gl.addWidget(s.canvas); root.addWidget(g,1)
+        s.canvas=FigureCanvas(s.fig); g=QtWidgets.QWidget(); gl=QtWidgets.QVBoxLayout(g); s.toolbar_g = NavToolbar(s.canvas,s); gl.addWidget(s.toolbar_g); gl.addWidget(s.canvas); splitter.addWidget(g)
+        splitter.setSizes([400, 800])
     
     def select_material(s):
         mats = {k: {} for k in [
@@ -2283,6 +2954,23 @@ class JsonInspectorTab(QtWidgets.QWidget):
             s.txt.setPlainText(json.dumps(data, indent=4, ensure_ascii=False))
         except Exception as e:
             s.txt.setPlainText(f"Ошибка чтения JSON: {e}")
+            
+def load_plugins(app_instance):
+    plugin_dir = os.path.join(os.path.dirname(__file__), "plugins")
+    if not os.path.exists(plugin_dir): return
+    sys.path.insert(0, plugin_dir)
+    for file in glob.glob(os.path.join(plugin_dir, "*.py")):
+        if os.path.basename(file) == "__init__.py": continue
+        try:
+            mod_name = os.path.basename(file)[:-3]
+            spec = importlib.util.spec_from_file_location(mod_name, file)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            if hasattr(mod, "register"):
+                mod.register(app_instance)
+                print(f"[PLUGIN] Загружен: {mod_name}")
+        except Exception as e:
+            print(f"[PLUGIN] Ошибка загрузки {file}: {e}")
 class Main(QtWidgets.QMainWindow):
     def __init__(s):
         super().__init__()
@@ -2290,15 +2978,108 @@ class Main(QtWidgets.QMainWindow):
         s.setWindowIcon(make_app_icon())
         s.dark_mode = True
         
-        # Меню
+        # ==========================================
+        # 1. СОЗДАЕМ КОНСОЛЬ И ЛОГГЕР (СНАЧАЛА)
+        # ==========================================
+        s.con = QtWidgets.QTextEdit()
+        s.con.setReadOnly(True)
+        s.con.setStyleSheet("font-family: Consolas; font-size: 12px; background: #010409; color: #c9d1d9; border: none;")
+        s.con.setMinimumHeight(150) 
+        
+        P.attach_log_widget(s.con); P.setup_log_file(OUT)
+        
+        # Создаем функцию-обертку для передачи в вкладки
+        def console(msg): P.plog(msg)
+
+        # ==========================================
+        # 2. СОЗДАЕМ ВСЕ ВКЛАДКИ
+        # ==========================================
+        s.gtab = GammaTab(console)
+        s.ctab = ChargedTab(console)
+        s.ntab = NeutronTab(console)
+        s.sweep_tab = SweepTab(console) # Вкладка Парам. анализ
+        s.jsontab = JsonInspectorTab()
+        s.gentab = GeneratorTab(console, s.gtab)
+        s.sandbox = SandboxTab(console)
+        s.clitab = CliTab(console)
+        s.idetab = IdeTab(console)
+        s.statstab = StatsTab(console)
+        s.repltab = ReplTab(s)
+        s.nist_tab = NistValidationTab()
+        
+        # ==========================================
+        # 3. СОБИРАЕМ ВКЛАДКИ В ЦЕНТРАЛЬНЫЙ ВИДЖЕТ
+        # ==========================================
+        s.tabs = QtWidgets.QTabWidget()
+        s.tabs.addTab(s.gtab, "\u2622 Гамма")              # ☢
+        s.tabs.addTab(s.ctab, "\u26A1 Заряженные")          # ⚡
+        if not LITE_MODE: 
+            s.tabs.addTab(s.ntab, "\u269B Нейтроны")        # ⚛
+        s.tabs.addTab(s.sweep_tab, "\u25EB Парам. анализ")  # ◫
+        s.tabs.addTab(s.jsontab, "\u2315 Инспектор данных") # ⌕
+        s.tabs.addTab(s.gentab, "\u2699 Генератор")         # ⚙
+        s.tabs.addTab(s.sandbox, "\u2756 Песочница")        # ❖
+        s.tabs.addTab(s.clitab, "\u2328 CLI-Конструктор")   # ⌨
+        
+        tabl = s._mat_table()
+        s.tabs.addTab(tabl, "\u25A4 Таблица материалов")    # ▤
+        
+        s.tabs.addTab(s.idetab, "\u270E Мини-IDE")          # ✎
+        s.tabs.addTab(s.statstab, "\u2585 Статистика")      # ▅
+        s.tabs.addTab(s.repltab, "\u276F_ Dev-Консоль")     # ❯_
+        s.tabs.addTab(s.nist_tab, "\u2714 NIST Валидация")  # ✔
+        
+        # КРИТИЧЕСКИ ВАЖНО: Устанавливаем вкладки в центр окна
+        s.setCentralWidget(s.tabs)
+
+        # ==========================================
+        # 4. ДОБАВЛЯЕМ ДОК-ПАНЕЛЬ (КОНСОЛЬ)
+        # ==========================================
+
+        s.dock_console = QtWidgets.QDockWidget("Системный лог", s)
+        s.dock_console.setObjectName("ConsoleDock")
+        s.dock_console.setWidget(s.con)
+        s.dock_console.setFeatures(QtWidgets.QDockWidget.DockWidgetClosable | QtWidgets.QDockWidget.DockWidgetFloatable | QtWidgets.QDockWidget.DockWidgetMovable)
+        
+        s.addDockWidget(QtCore.Qt.DockWidgetArea.BottomDockWidgetArea, s.dock_console)
+        s.resizeDocks([s.dock_console], [200], QtCore.Qt.Orientation.Vertical)
+        
+        # Кастомный заголовок для консоли с кнопкой "Очистить"
+        btn_clear_main_log = QtWidgets.QPushButton("Очистить")
+        btn_clear_main_log.setStyleSheet("background: #21262d; color: #c9d1d9; border: 1px solid #30363d; padding: 2px 8px; font-size: 11px;")
+        btn_clear_main_log.clicked.connect(s.con.clear)
+        
+        spacer = QtWidgets.QWidget()
+        spacer.setSizePolicy(QtWidgets.QSizePolicy.Policy.Expanding, QtWidgets.QSizePolicy.Policy.Preferred)
+        
+        title_bar_widget = QtWidgets.QWidget()
+        title_bar_layout = QtWidgets.QHBoxLayout(title_bar_widget)
+        title_bar_layout.setContentsMargins(0, 0, 0, 0)
+        title_bar_layout.addWidget(QtWidgets.QLabel("СИСТЕМНЫЙ ЛОГ"))
+        title_bar_layout.addWidget(spacer)
+        title_bar_layout.addWidget(btn_clear_main_log)
+        s.dock_console.setTitleBarWidget(title_bar_widget)
+
+        # ==========================================
+        # 5. МЕНЮ
+        # ==========================================
         menubar = s.menuBar()
+        
+        # Файл
         file_menu = menubar.addMenu("Файл")
         act_save = QtGui.QAction("Сохранить (Ctrl+S)", s); act_save.triggered.connect(s.save_session); file_menu.addAction(act_save)
         act_load = QtGui.QAction("Загрузить (Ctrl+O)", s); act_load.triggered.connect(s.load_session); file_menu.addAction(act_load)
         file_menu.addSeparator(); act_exit = QtGui.QAction("Выход", s); act_exit.triggered.connect(s.close); file_menu.addAction(act_exit)
         
-        view_menu = menubar.addMenu("Вид"); act_theme = QtGui.QAction("Сменить тему (Ctrl+T)", s); act_theme.triggered.connect(s.toggle_theme); view_menu.addAction(act_theme)
+        # Вид
+        view_menu = menubar.addMenu("Вид")
+        act_theme = QtGui.QAction("Сменить тему (Ctrl+T)", s); act_theme.triggered.connect(s.toggle_theme); view_menu.addAction(act_theme)
+        view_menu.addSeparator()
+        act_toggle_con = s.dock_console.toggleViewAction()
+        act_toggle_con.setText("Показать/Скрыть консоль")
+        view_menu.addAction(act_toggle_con)
         
+        # Справка
         help_menu = menubar.addMenu("Справка")
         s.rad_webhook = ""
         s.sys_webhook = ""
@@ -2311,73 +3092,32 @@ class Main(QtWidgets.QMainWindow):
             except Exception as e: 
                 print(f"Ошибка чтения конфига: {e}")
 
-        # Восстановленное меню "Справка"
         act_discord = QtGui.QAction("Настройки Discord...", s); act_discord.triggered.connect(s.setup_discord); help_menu.addAction(act_discord)
         act_hotkeys = QtGui.QAction("Горячие клавиши (F1)", s); act_hotkeys.triggered.connect(s.show_hotkeys); help_menu.addAction(act_hotkeys)
         help_menu.addSeparator()
         
         act_tests = QtGui.QAction("Центр верификации и тестов...", s); act_tests.triggered.connect(lambda: TestSuiteDialog(s).exec()); help_menu.addAction(act_tests)
-        act_val = QtGui.QAction("Верификация NIST", s); act_val.triggered.connect(s.open_nist_tab); help_menu.addAction(act_val)
-        
+        act_val = QtGui.QAction("Верификация NIST (Графики)", s); act_val.triggered.connect(s.open_nist_tab); help_menu.addAction(act_val)
         act_prof = QtGui.QAction("Профайлер Монте-Карло", s); act_prof.triggered.connect(s.run_profiler); help_menu.addAction(act_prof)
         act_bug = QtGui.QAction("Сформировать Баг-репорт (ZIP)", s); act_bug.triggered.connect(s.generate_bug_report); help_menu.addAction(act_bug)
         help_menu.addSeparator()
-        
         act_about = QtGui.QAction("О программе", s); act_about.triggered.connect(lambda: AboutDialog(s).exec()); help_menu.addAction(act_about)
 
-        # Консоль
-        s.con=QtWidgets.QTextEdit(); s.con.setReadOnly(True); s.con.setMaximumHeight(200); s.con.setStyleSheet("font-family:Consolas;font-size:12px;background:#1e1e1e;color:#d4d4d4;")
-        P.attach_log_widget(s.con); P.setup_log_file(OUT)
-        def console(m): P.plog(m)
-        
-        # Вкладки (GTA 6 удалена, Dev-Консоль добавлена)
-        s.gtab = GammaTab(console); s.ctab = ChargedTab(console); s.ntab = NeutronTab(console)
-        s.gentab = GeneratorTab(console, s.gtab); s.sandbox = SandboxTab(console); s.clitab = CliTab(console)
-        s.idetab = IdeTab(console)
-        s.statstab = StatsTab(console)
-        s.jsontab = JsonInspectorTab()
-        s.repltab = ReplTab(s)              # <--- Возвращаем Dev-Консоль
-        s.nist_tab = NistValidationTab()
-        
-        tabs=QtWidgets.QTabWidget()
-        tabs.addTab(s.gtab,"☢️ Гамма"); tabs.addTab(s.ctab,"⚙️ Заряженные")
-        if not LITE_MODE: tabs.addTab(s.ntab,"🔬 Нейтроны")
-        tabs.addTab(s.jsontab, "🔎 Инспектор данных")
-        tabs.addTab(s.gentab, "🧪 Генератор"); tabs.addTab(s.sandbox,"🏖️ Песочница"); tabs.addTab(s.clitab, "💻 CLI-Конструктор")
-        tabl=s._mat_table(); tabs.addTab(tabl,"📋 Таблица материалов")
-        tabs.addTab(s.idetab, "💻 Мини-IDE")
-        tabs.addTab(s.statstab, "📊 Статистика")
-        tabs.addTab(s.repltab, "💻 Dev-Консоль") # <--- Добавляем на панель
-        tabs.addTab(s.nist_tab, "📊 NIST Валидация")
-        s.tabs = tabs
-        
-        c=QtWidgets.QWidget(); v=QtWidgets.QVBoxLayout(c); v.addWidget(tabs,1); 
-        
-        log_panel = QtWidgets.QHBoxLayout()
-        log_panel.addWidget(QtWidgets.QLabel("СИСТЕМНЫЙ ЛОГ:"))
-        log_panel.addStretch()
-        btn_clear_main_log = QtWidgets.QPushButton("🗑 Очистить")
-        btn_clear_main_log.setStyleSheet("padding: 2px 8px; font-size: 11px;")
-        btn_clear_main_log.clicked.connect(s.con.clear)
-        log_panel.addWidget(btn_clear_main_log)
-        
-        v.addLayout(log_panel)
-        v.addWidget(s.con)
-        s.setCentralWidget(c)
-        
-        # Статус бар
+        # ==========================================
+        # 6. СТАТУС БАР, ТАЙМЕРЫ И ГОРЯЧИЕ КЛАВИШИ
+        # ==========================================
         s.status = s.statusBar()
         s.status.showMessage(f"Готово | Материалов: {len(P.GAMMA_MATS)} | Изотопов: {len(P.ISOTOPES)}")
         
         s.lbl_cpu = QtWidgets.QLabel("CPU: 0% | RAM: 0%")
-        s.lbl_cpu.setStyleSheet("color: #00ffcc; font-weight: bold; margin-right: 15px; font-family: Consolas;")
+        s.lbl_cpu.setStyleSheet("color: #58a6ff; font-weight: bold; margin-right: 15px; font-family: Consolas;")
         s.status.addPermanentWidget(s.lbl_cpu)
         
         s.sys_timer = QtCore.QTimer(s)
         s.sys_timer.timeout.connect(s.update_sys_monitor)
         s.sys_timer.start(1000)
         
-        # Горячие клавиши
+        # Шорткаты
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+R"), s, activated=s.run_active_tab)
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+E"), s, activated=s.export_active_tab)
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+S"), s, activated=s.save_session)
@@ -2385,7 +3125,23 @@ class Main(QtWidgets.QMainWindow):
         QtGui.QShortcut(QtGui.QKeySequence("Ctrl+T"), s, activated=s.toggle_theme)
         QtGui.QShortcut(QtGui.QKeySequence("F1"), s, activated=s.show_hotkeys)
         
-        tabs.currentChanged.connect(lambda idx: s.statstab.refresh_stats() if idx == tabs.count()-1 else None)
+        # Обновление статистики при переходе на вкладку
+        s.tabs.currentChanged.connect(lambda idx: s.statstab.refresh_stats() if s.tabs.widget(idx) == s.statstab else None)
+
+        # Применяем тему по умолчанию
+        app = QtWidgets.QApplication.instance()
+        app.setStyleSheet(THEME_DARK)
+
+        # Загружаем плагины (если они есть)
+        if 'load_plugins' in globals():
+            load_plugins(s)
+
+    # ==========================================
+    # МЕТОДЫ КЛАССА MAIN
+    # ==========================================
+    def open_nist_tab(s):
+        # Переключаем вкладку на NIST Валидацию
+        s.tabs.setCurrentWidget(s.nist_tab)
 
     def update_sys_monitor(s):
         try:
@@ -2394,105 +3150,185 @@ class Main(QtWidgets.QMainWindow):
             s.lbl_cpu.setText(f"CPU: {cpu:02.0f}% | RAM: {ram:02.0f}%")
         except: pass
 
-    def open_nist_tab(s):
-        for i in range(s.tabs.count()):
-            if "NIST" in s.tabs.tabText(i):
-                s.tabs.setCurrentIndex(i)
-                s.nist_tab.run_validation()
-                return
-
     def save_session(s):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(s, "Сохранить сессию", "session.json", "JSON (*.json)")
         if not path: return
-        state = {"gamma_mat": s.gtab.sel_mat, "gamma_iso": s.gtab.sel_iso, "charged_mat": s.ctab.sel_mat, "charged_E": s.ctab.sp_E.value(), "neutron_mat": s.ntab.sel_mat}
+        state = {
+            "gamma_mat": s.gtab.sel_mat,
+            "gamma_iso": s.gtab.sel_iso,
+            "charged_mat": s.ctab.sel_mat,
+            "charged_E": s.ctab.sp_E.value(),
+            "neutron_mat": s.ntab.sel_mat
+        }
         try:
-            with open(path, "w", encoding="utf-8") as f: json.dump(state, f, indent=2, ensure_ascii=False)
-            s.con.append(f"[СИСТЕМА] Сессия сохранена.")
-        except Exception as e: s.con.append(f"[ОШИБКА] Не удалось сохранить: {e}")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(state, f, indent=2, ensure_ascii=False)
+            s.con.append(f"[СИСТЕМА] Сессия сохранена в {path}")
+        except Exception as e:
+            s.con.append(f"[ОШИБКА] Не удалось сохранить сессию: {e}")
 
     def load_session(s):
         path, _ = QtWidgets.QFileDialog.getOpenFileName(s, "Загрузить сессию", "", "JSON (*.json)")
         if not path: return
         try:
-            with open(path, "r", encoding="utf-8") as f: state = json.load(f)
+            with open(path, "r", encoding="utf-8") as f:
+                state = json.load(f)
             if "gamma_mat" in state: s.gtab.sel_mat = state["gamma_mat"]; s.gtab.btn_mat.setText(state["gamma_mat"])
             if "gamma_iso" in state: s.gtab.sel_iso = state["gamma_iso"]; s.gtab.btn_iso.setText(state["gamma_iso"])
             if "charged_mat" in state: s.ctab.sel_mat = state["charged_mat"]; s.ctab.btn_mat.setText(state["charged_mat"])
             if "charged_E" in state: s.ctab.sp_E.setValue(state["charged_E"])
             if "neutron_mat" in state: s.ntab.sel_mat = state["neutron_mat"]; s.ntab.btn_m.setText(state["neutron_mat"])
-            s.con.append(f"[СИСТЕМА] Сессия загружена.")
-        except Exception as e: s.con.append(f"[ОШИБКА] Не удалось загрузить: {e}")
+            s.con.append(f"[СИСТЕМА] Сессия загружена из {path}")
+        except Exception as e:
+            s.con.append(f"[ОШИБКА] Не удалось загрузить сессию: {e}")
 
     def toggle_theme(s):
-        s.dark_mode = not s.dark_mode; app = QtWidgets.QApplication.instance()
-        if s.dark_mode: app.setStyle("Fusion"); s.setStyleSheet(""); s.con.setStyleSheet("font-family:Consolas;font-size:12px;background:#1e1e1e;color:#d4d4d4;")
-        else: app.setStyle("Fusion"); s.setStyleSheet("QWidget { background-color: #f0f0f0; color: #000000; } QPushButton { background-color: #e0e0e0; border: 1px solid #aaa; padding: 6px; }"); s.con.setStyleSheet("font-family:Consolas;font-size:12px;background:#ffffff;color:#000000;")
+        s.dark_mode = not s.dark_mode
+        app = QtWidgets.QApplication.instance()
+        
+        if s.dark_mode:
+            app.setStyleSheet(THEME_DARK)
+            s.con.append("[СИСТЕМА] Включена темная тема (GitHub Dark)")
+            bg_color = '#161b22'
+            ax_color = '#0d1117'
+            text_color = '#c9d1d9'
+        else:
+            app.setStyleSheet(THEME_LIGHT)
+            s.con.append("[СИСТЕМА] Включена светлая тема")
+            bg_color = '#ffffff'
+            ax_color = '#f6f8fa'
+            text_color = '#24292f'
+            
+        # Перекрашиваем все открытые графики
+        for tab in [s.gtab, s.ctab, s.ntab, s.sweep_tab, s.statstab]:
+            if hasattr(tab, 'fig'):
+                tab.fig.patch.set_facecolor(bg_color)
+                for ax in tab.fig.axes:
+                    ax.set_facecolor(ax_color)
+                    ax.tick_params(colors=text_color)
+                    ax.xaxis.label.set_color(text_color)
+                    ax.yaxis.label.set_color(text_color)
+                    ax.title.set_color(text_color)
+                    for spine in ax.spines.values():
+                        spine.set_color(text_color)
+                if hasattr(tab, 'canvas'):
+                    tab.canvas.draw_idle()
+                    
+        app.processEvents()
 
     def _mat_table(s):
-        t=QtWidgets.QTableWidget(); t.setColumnCount(5); t.setHorizontalHeaderLabels(["Материал","Z","A","Плотность","mu/rho@1МэВ"])
-        names=sorted(P.GAMMA_MATS.keys()); t.setRowCount(len(names))
-        for i,n in enumerate(names):
-            m=P.make_gamma_mat(n)
-            for j,v in enumerate([n,f"{m.Z:g}",f"{m.A:g}",f"{m.density:g}",f"{m.mu_rho(1.0):.4g}"]): t.setItem(i,j,QtWidgets.QTableWidgetItem(v))
-        t.resizeColumnsToContents(); return t
+        tbl = QtWidgets.QTableWidget()
+        tbl.setColumnCount(5)
+        tbl.setHorizontalHeaderLabels(["Материал", "Z", "A", "Плотность (г/см³)", "I (эВ)"])
+        tbl.horizontalHeader().setSectionResizeMode(QtWidgets.QHeaderView.ResizeMode.Stretch)
+        tbl.setRowCount(len(P.CP_MAT))
+        for i, (name, data) in enumerate(P.CP_MAT.items()):
+            tbl.setItem(i, 0, QtWidgets.QTableWidgetItem(name))
+            tbl.setItem(i, 1, QtWidgets.QTableWidgetItem(str(data.get("Z", "-"))))
+            tbl.setItem(i, 2, QtWidgets.QTableWidgetItem(str(data.get("A", "-"))))
+            tbl.setItem(i, 3, QtWidgets.QTableWidgetItem(str(data.get("rho", "-"))))
+            tbl.setItem(i, 4, QtWidgets.QTableWidgetItem(str(data.get("I", "-"))))
+        return tbl
 
     def run_active_tab(s):
         idx = s.tabs.currentIndex()
-        if idx == 0: s.gtab.run()
-        elif idx == 1: s.ctab.run()
-        elif idx == 2 and not LITE_MODE: s.ntab.run()
+        widget = s.tabs.widget(idx)
+        if hasattr(widget, 'run'): widget.run()
+        elif hasattr(widget, 'run_validation'): widget.run_validation()
         
     def export_active_tab(s):
-        if s.tabs.currentIndex() == 0: s.gtab.export_data()
+        widget = s.tabs.currentWidget()
+        if hasattr(widget, 'export_data'): widget.export_data()
 
-    def show_hotkeys(s): HotkeysDialog(s).exec()
+    def show_hotkeys(s): 
+        HotkeysDialog(s).exec()
 
     def setup_discord(s):
-        url_rad, ok1 = QtWidgets.QInputDialog.getText(s, "Discord: Radiation Logs", "URL для #radiation-logs:", text=s.rad_webhook)
+        url_rad, ok1 = QtWidgets.QInputDialog.getText(s, "Discord: Radiation Logs", "Вставьте URL вебхука для канала #radiation-logs:", text=s.rad_webhook)
         if not ok1: return
-        url_sys, ok2 = QtWidgets.QInputDialog.getText(s, "Discord: System Alerts", "URL для #system-alerts:", text=s.sys_webhook)
+        url_sys, ok2 = QtWidgets.QInputDialog.getText(s, "Discord: System Alerts", "Вставьте URL вебхука для канала #system-alerts:", text=s.sys_webhook)
         if not ok2: return
         s.rad_webhook = url_rad; s.sys_webhook = url_sys
-        with open("config.json", "w") as f: json.dump({"discord_webhook_radiation": url_rad, "discord_webhook_system": url_sys}, f)
-        s.con.append("[СИСТЕМА] Настройки Discord сохранены.")
+        with open("config.json", "w") as f:
+            json.dump({"discord_webhook_radiation": url_rad, "discord_webhook_system": url_sys}, f)
+        s.con.append("[СИСТЕМА] Настройки Discord успешно сохранены.")
 
+    def run_validation(s):
+        report = validator.run_validation(log_cb=lambda msg, level="info": P.plog(msg, level))
+        dlg = QtWidgets.QDialog(s); dlg.setWindowTitle("Верификация NIST"); dlg.resize(800, 500)
+        layout = QtWidgets.QVBoxLayout(dlg); text = QtWidgets.QPlainTextEdit(); text.setPlainText(report); text.setReadOnly(True); layout.addWidget(text)
+        btn = QtWidgets.QPushButton("Закрыть"); btn.clicked.connect(dlg.accept); layout.addWidget(btn); dlg.exec()
+        
     def run_profiler(s):
-        s.con.append("[ПРОФАЙЛЕР] Запуск...")
+        s.con.append("[ПРОФАЙЛЕР] Запуск тестового расчета (10 000 историй)...")
+        
         def dummy_calc():
-            mat = P.make_gamma_mat("lead"); spec = P.ISOTOPES["Cs-137"]["lines"]
+            mat = P.make_gamma_mat("lead")
+            spec = P.ISOTOPES["Cs-137"]["lines"]
             P.gamma_mc(mat=mat, R=5.0, spec_lines=spec, n_hist=10000, geom="sphere")
-        pr = cProfile.Profile(); pr.enable(); dummy_calc(); pr.disable()
-        stats = pstats.Stats(pr); items = []
+            
+        pr = cProfile.Profile()
+        pr.enable()
+        dummy_calc()
+        pr.disable()
+        
+        stats = pstats.Stats(pr)
+        items = []
         for func, stat in stats.stats.items():
-            cc, nc, tt, ct, callers = stat; filename, lineno, funcname = func
+            cc, nc, tt, ct, callers = stat
+            filename, lineno, funcname = func
             items.append((funcname, filename, nc, tt, ct))
-        items.sort(key=lambda x: x[4], reverse=True); top_items = items[:15]
-        dlg = QtWidgets.QDialog(s); dlg.setWindowTitle("Профайлер"); dlg.resize(900, 500)
-        layout = QtWidgets.QVBoxLayout(dlg); table = QtWidgets.QTableWidget()
-        table.setColumnCount(5); table.setHorizontalHeaderLabels(["Функция", "Файл", "Вызовов", "Свое время", "Суммарное"])
+            
+        items.sort(key=lambda x: x[4], reverse=True)
+        top_items = items[:15]
+        
+        dlg = QtWidgets.QDialog(s); dlg.setWindowTitle("Профайлер Монте-Карло (Топ-15 функций)"); dlg.resize(900, 500)
+        layout = QtWidgets.QVBoxLayout(dlg)
+        
+        table = QtWidgets.QTableWidget()
+        table.setColumnCount(5)
+        table.setHorizontalHeaderLabels(["Функция", "Файл", "Вызовов", "Свое время (с)", "Суммарное (с)"])
         table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.ResizeMode.Stretch)
-        table.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4;"); table.setRowCount(len(top_items))
+        table.horizontalHeader().setSectionResizeMode(1, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(2, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(3, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        table.horizontalHeader().setSectionResizeMode(4, QtWidgets.QHeaderView.ResizeMode.ResizeToContents)
+        table.setStyleSheet("background-color: #1e1e1e; color: #d4d4d4;")
+        table.setRowCount(len(top_items))
+        
         for i, (funcname, filename, nc, tt, ct) in enumerate(top_items):
+            short_file = os.path.basename(filename)
             table.setItem(i, 0, QtWidgets.QTableWidgetItem(funcname))
-            table.setItem(i, 1, QtWidgets.QTableWidgetItem(os.path.basename(filename)))
+            table.setItem(i, 1, QtWidgets.QTableWidgetItem(short_file))
             table.setItem(i, 2, QtWidgets.QTableWidgetItem(str(nc)))
             table.setItem(i, 3, QtWidgets.QTableWidgetItem(f"{tt:.4f}"))
-            table.setItem(i, 4, QtWidgets.QTableWidgetItem(f"{ct:.4f}"))
-        layout.addWidget(table); btn_close = QtWidgets.QPushButton("Закрыть"); btn_close.clicked.connect(dlg.accept); layout.addWidget(btn_close); dlg.exec()
+            time_item = QtWidgets.QTableWidgetItem(f"{ct:.4f}")
+            if i == 0: time_item.setForeground(QtGui.QColor("#ef5350"))
+            table.setItem(i, 4, time_item)
+            
+        layout.addWidget(table)
+        btn_close = QtWidgets.QPushButton("Закрыть"); btn_close.clicked.connect(dlg.accept); layout.addWidget(btn_close)
+        dlg.exec()
 
     def generate_bug_report(s):
         import zipfile, platform, datetime, glob
-        reply = QtWidgets.QMessageBox.question(s, "Баг-репорт", "Собрать ZIP?", QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
+        reply = QtWidgets.QMessageBox.question(s, "Баг-репорт", "Собрать ZIP-архив с логами и конфигом?", 
+            QtWidgets.QMessageBox.StandardButton.Yes | QtWidgets.QMessageBox.StandardButton.No)
         if reply != QtWidgets.QMessageBox.StandardButton.Yes: return
-        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S"); zip_path = os.path.join(P.OUT_DIR, f"bug_report_{ts}.zip")
+        
+        ts = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        zip_path = os.path.join(P.OUT_DIR, f"bug_report_{ts}.zip")
         try:
             with zipfile.ZipFile(zip_path, 'w') as z:
-                z.writestr("system_info.txt", f"OS: {platform.system()} {platform.release()}\nPython: {sys.version}\n")
+                sys_info = f"OS: {platform.system()} {platform.release()}\nPython: {sys.version}\n"
+                z.writestr("system_info.txt", sys_info)
                 if os.path.exists("config.json"): z.write("config.json", "config.json")
                 logs = sorted(glob.glob(os.path.join(P.OUT_DIR, "prom_log_*.txt")))
                 if logs: z.write(logs[-1], "last_log.txt")
+            s.con.append(f"[СИСТЕМА] Баг-репорт сохранен: {zip_path}")
             QtWidgets.QMessageBox.information(s, "Успех", f"Отчет сохранен:\n{zip_path}")
-        except Exception as e: s.con.append(f"[ОШИБКА] Не удалось собрать отчет: {e}")
+        except Exception as e:
+            s.con.append(f"[ОШИБКА] Не удалось собрать отчет: {e}")
 
     def closeEvent(s, event):
         for w in [getattr(s.gtab, "w", None), getattr(s.gtab, "w_att", None), getattr(s.ntab, "w", None), getattr(s.ctab, "w_str", None), getattr(s.ctab, "w_lat", None)]:
@@ -2501,140 +3337,125 @@ class Main(QtWidgets.QMainWindow):
                 w.wait(2000)
         event.accept()
 def main():
-    app = QtWidgets.QApplication(sys.argv)
-    app.setStyle("Fusion")
-    
-    # ==========================================
-    # СОЗДАНИЕ СТИЛИЗОВАННОЙ ЗАСТАВКИ (800x450)
-    # ==========================================
-    W, H = 800, 450
-    pixmap = QtGui.QPixmap(W, H)
-    pixmap.fill(QtGui.QColor("#0a0a0c")) # Глубокий черный фон
-    
-    painter = QtGui.QPainter(pixmap)
-    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-    
-    # 1. Радиальный градиент (эффект свечения из центра)
-    gradient = QtGui.QRadialGradient(W/2, H/2, W/2)
-    gradient.setColorAt(0.0, QtGui.QColor("#102b2b")) # Темно-изумрудный центр
-    gradient.setColorAt(1.0, QtGui.QColor("#0a0a0c")) # Черные края
-    painter.fillRect(0, 0, W, H, gradient)
-    
-    # 2. Декоративная сетка на фоне
-    painter.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 10), 1)) # Еле заметный белый
-    for i in range(0, W, 40): painter.drawLine(i, 0, i, H)
-    for i in range(0, H, 40): painter.drawLine(0, i, W, i)
-    
-    # 3. Стилизованный атом (орбиты и ядро)
-    center_x, center_y = W // 2, H // 2 - 20
-    
-    # Ядро (с эффектом свечения)
-    for r, alpha in [(30, 20), (20, 50), (10, 255)]:
-        painter.setBrush(QtGui.QColor(0, 255, 204, alpha))
-        painter.setPen(QtCore.Qt.PenStyle.NoPen)
-        painter.drawEllipse(center_x - r, center_y - r, r*2, r*2)
+    import traceback
+    try:
+        app = QtWidgets.QApplication(sys.argv)
+        app.setStyle("Fusion")
+        app.setStyleSheet(THEME_DARK)
         
-    # Орбиты
-    painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-    for angle in [0, 60, 120]:
-        painter.save()
-        painter.translate(center_x, center_y)
-        painter.rotate(angle)
-        painter.setPen(QtGui.QPen(QtGui.QColor(0, 255, 204, 120), 2))
-        painter.drawEllipse(-160, -50, 320, 100) # Сплюснутый эллипс
-        painter.restore()
+        # ==========================================
+        # СОЗДАНИЕ СТИЛИЗОВАННОЙ ЗАСТАВКИ (800x450)
+        # ==========================================
+        W, H = 800, 450
+        pixmap = QtGui.QPixmap(W, H)
+        pixmap.fill(QtGui.QColor("#0a0a0c")) 
         
-    # 4. Текст (Заголовок)
-    font_title = QtGui.QFont("Segoe UI", 42, QtGui.QFont.Weight.Bold)
-    painter.setFont(font_title)
-    
-    # Рисуем тень/свечение для текста несколько раз
-    painter.setPen(QtGui.QColor(0, 255, 204, 40))
-    painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
-    painter.setPen(QtGui.QColor(0, 255, 204, 80))
-    painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
-    
-    # Основной текст
-    painter.setPen(QtGui.QColor("#ffffff"))
-    painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
-    
-    # 5. Подзаголовок
-    font_sub = QtGui.QFont("Consolas", 14)
-    painter.setFont(font_sub)
-    painter.setPen(QtGui.QColor("#4CAF50"))
-    painter.drawText(pixmap.rect().adjusted(0, -40, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "NUCLEAR & RADIATION SIMULATION ENGINE")
-    
-    # 6. Декоративные линии по бокам от подзаголовка
-    painter.setPen(QtGui.QPen(QtGui.QColor("#4CAF50"), 1))
-    painter.drawLine(W//2 - 250, H//2 + 25, W//2 - 150, H//2 + 25)
-    painter.drawLine(W//2 + 150, H//2 + 25, W//2 + 250, H//2 + 25)
-    
-    # 7. Статус загрузки внизу
-    font_status = QtGui.QFont("Consolas", 10)
-    painter.setFont(font_status)
-    painter.setPen(QtGui.QColor("#888888"))
-    painter.drawText(pixmap.rect().adjusted(0, 120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "Версия 5.0.0 (Dev)")
-    
-    # Полоса загрузки (декоративная)
-    painter.setPen(QtGui.QPen(QtGui.QColor("#2e7d32"), 2))
-    painter.setBrush(QtGui.QColor("#1e1e1e"))
-    painter.drawRect(W//2 - 150, H//2 + 140, 300, 6)
-    
-    # Заполненная часть полосы (имитация)
-    # painter.setPen(QtCore.Qt.PenStyle.NoPen)
-    # painter.setBrush(QtGui.QColor("#00ffcc"))
-    # painter.drawRect(W//2 - 148, H//2 + 142, 220, 2) # Заполнено на ~70%
-    
-    painter.setPen(QtGui.QColor("#4CAF50"))
-    painter.drawText(pixmap.rect().adjusted(0, 180, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "Инициализация физического ядра...")
-    
-    painter.end()
-    # ==========================================
+        painter = QtGui.QPainter(pixmap)
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        
+        # 1. Радиальный градиент
+        gradient = QtGui.QRadialGradient(W/2, H/2, W/2)
+        gradient.setColorAt(0.0, QtGui.QColor("#102b2b")) 
+        gradient.setColorAt(1.0, QtGui.QColor("#0a0a0c")) 
+        painter.fillRect(0, 0, W, H, gradient)
+        
+        # 2. Декоративная сетка
+        painter.setPen(QtGui.QPen(QtGui.QColor(255, 255, 255, 10), 1))
+        for i in range(0, W, 40): painter.drawLine(i, 0, i, H)
+        for i in range(0, H, 40): painter.drawLine(0, i, W, i)
+        
+        # 3. Атом
+        center_x, center_y = W // 2, H // 2 - 20
+        for r, alpha in [(30, 20), (20, 50), (10, 255)]:
+            painter.setBrush(QtGui.QColor(0, 255, 204, alpha))
+            painter.setPen(QtCore.Qt.PenStyle.NoPen)
+            painter.drawEllipse(center_x - r, center_y - r, r*2, r*2)
+            
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+        for angle in [0, 60, 120]:
+            painter.save()
+            painter.translate(center_x, center_y)
+            painter.rotate(angle)
+            painter.setPen(QtGui.QPen(QtGui.QColor(0, 255, 204, 120), 2))
+            painter.drawEllipse(-160, -50, 320, 100)
+            painter.restore()
+            
+        # 4. Текст
+        font_title = QtGui.QFont("Segoe UI", 42, QtGui.QFont.Weight.Bold)
+        painter.setFont(font_title)
+        painter.setPen(QtGui.QColor(0, 255, 204, 40))
+        painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
+        painter.setPen(QtGui.QColor(0, 255, 204, 80))
+        painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
+        painter.setPen(QtGui.QColor("#ffffff"))
+        painter.drawText(pixmap.rect().adjusted(0, -120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "PROMETHEUS CORE")
+        
+        # 5. Подзаголовок
+        font_sub = QtGui.QFont("Consolas", 14)
+        painter.setFont(font_sub)
+        painter.setPen(QtGui.QColor("#4CAF50"))
+        painter.drawText(pixmap.rect().adjusted(0, -40, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "NUCLEAR & RADIATION SIMULATION ENGINE")
+        
+        painter.setPen(QtGui.QPen(QtGui.QColor("#4CAF50"), 1))
+        painter.drawLine(W//2 - 250, H//2 + 25, W//2 - 150, H//2 + 25)
+        painter.drawLine(W//2 + 150, H//2 + 25, W//2 + 250, H//2 + 25)
+        
+        # 7. Статус
+        font_status = QtGui.QFont("Consolas", 10)
+        painter.setFont(font_status)
+        painter.setPen(QtGui.QColor("#888888"))
+        painter.drawText(pixmap.rect().adjusted(0, 120, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "Версия 5.2.0")
+        
+        painter.setPen(QtGui.QPen(QtGui.QColor("#2e7d32"), 2))
+        painter.setBrush(QtGui.QColor("#1e1e1e"))
+        painter.drawRect(W//2 - 150, H//2 + 140, 300, 6)
+        
+        painter.setPen(QtGui.QColor("#4CAF50"))
+        painter.drawText(pixmap.rect().adjusted(0, 180, 0, 0), QtCore.Qt.AlignmentFlag.AlignCenter, "Инициализация физического ядра...")
+        painter.end()
+        
+        splash = QtWidgets.QSplashScreen(pixmap, QtCore.Qt.WindowStaysOnTopHint)
+        splash.show()
+        
+        progress = QtWidgets.QProgressBar(splash)
+        progress.setGeometry(QtCore.QRect(W//2 - 148, H//2 + 141, 296, 4))
+        progress.setStyleSheet("""
+            QProgressBar { border: none; background-color: transparent; }
+            QProgressBar::chunk { background-color: #00ffcc; }
+        """)
+        progress.setValue(0)
+        progress.show()
+        
+        app.processEvents()
+        
+        # Создаем окно
+        global w
+        w = Main()
+        
+        def update_progress():
+            val = progress.value()
+            if val >= 100:
+                timer.stop()
+                w.showMaximized()  # Разворачиваем
+                splash.finish(w)
+            else:
+                progress.setValue(val + 2) 
+                
+        timer = QtCore.QTimer()
+        timer.timeout.connect(update_progress)
+        timer.start(40)
+        
+        sys.exit(app.exec())
+        
+    except Exception:
+        # Если что-то пошло не так — печатаем ошибку и не закрываем консоль
+        print("\n" + "="*60)
+        print("КРИТИЧЕСКАЯ ОШИБКА ПРИ ЗАПУСКЕ ПРОГРАММЫ:")
+        print("="*60)
+        traceback.print_exc()
+        print("="*60)
+        input("Нажмите Enter, чтобы закрыть это окно...")
 
-    # Показываем заставку (поверх всех окон)
-    splash = QtWidgets.QSplashScreen(pixmap, QtCore.Qt.WindowStaysOnTopHint)
-    splash.show()
-    
-    # Создаем настоящий виджет прогресс-бара поверх заставки
-    progress = QtWidgets.QProgressBar(splash)
-    # Ставим его ровно туда, где была нарисована рамка
-    progress.setGeometry(QtCore.QRect(W//2 - 148, H//2 + 141, 296, 4))
-    progress.setStyleSheet("""
-        QProgressBar {
-            border: none;
-            background-color: transparent;
-        }
-        QProgressBar::chunk {
-            background-color: #00ffcc;
-        }
-    """)
-    progress.setValue(0)
-    progress.show()
-    
-    app.processEvents()
-    
-    # Инициализируем главное окно в фоне (пока полоса на нуле)
-    global w
-    w = Main()
-    
-    # Функция, которая будет плавно заполнять полосу
-    def update_progress():
-        val = progress.value()
-        if val >= 100:
-            timer.stop()
-            w.showMaximized()
-            splash.finish(w)
-        else:
-            # Увеличиваем значение (чем больше прибавка, тем быстрее загрузится)
-            progress.setValue(val + 2) 
-
-    # Запускаем таймер: каждые 40 мс прибавляем 2%. Итого: 50 * 40 = 2 секунды загрузки
-    timer = QtCore.QTimer()
-    timer.timeout.connect(update_progress)
-    timer.start(40)
-    
-    sys.exit(app.exec())
-    
-if __name__=="__main__":
+if __name__ == "__main__":
     mp.freeze_support()
     main()

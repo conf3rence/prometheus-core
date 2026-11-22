@@ -95,11 +95,27 @@ PARTICLES = {"протон": (MP, 1), "альфа": (MALPHA, 2),
 
 class GammaMaterial:
     NT = 20000
+    _MIN_RHO = {
+        "lead": 10.0, "iron": 7.0, "aluminum": 2.0, "copper": 8.0,
+        "tungsten": 17.0, "uranium": 17.0, "concrete": 1.8,
+    }
 
     def __init__(self, name, d):
-        self.name, self.Z, self.A, self.density = name, float(
-            d["Z"]), float(d["A"]), float(d["rho"])
-        E = np.asarray(d["E"], float); mu = np.asarray(d["mu"], float)
+        self.name = name
+        self.Z = float(d["Z"])
+        self.A = float(d["A"])
+        self.density = float(d["rho"])
+        
+        # Проверка плотности (защита от бага)
+        if name in self._MIN_RHO and self.density < self._MIN_RHO[name]:
+            raise ValueError(
+                f"[{name}] Плотность {self.density} г/см³ подозрительно мала "
+                f"(ожидается ≥ {self._MIN_RHO[name]}). Похоже, materials.json "
+                f"собран без учёта плотности — перегенерируйте его через update_materials.py."
+            )
+
+        E = np.asarray(d["E"], float)
+        mu = np.asarray(d["mu"], float)
         mu_pe = np.asarray(d.get("mu_pe", np.zeros_like(mu)), float)
         mu_comp = np.asarray(d.get("mu_comp", np.zeros_like(mu)), float)
         mu_pair = np.asarray(d.get("mu_pair", np.zeros_like(mu)), float)
@@ -107,10 +123,10 @@ class GammaMaterial:
 
         self._lE = np.log(np.maximum(E, 1e-10))
         self._lMu = np.log(np.maximum(mu, 1e-15))
-        self._lMu_pe = np.log(np.maximum(
-            mu_pe, 1e-15)); self._lMu_comp = np.log(np.maximum(mu_comp, 1e-15))
-        self._lMu_pair = np.log(np.maximum(
-            mu_pair, 1e-15)); self._lMu_coh = np.log(np.maximum(mu_coh, 1e-15))
+        self._lMu_pe = np.log(np.maximum(mu_pe, 1e-15))
+        self._lMu_comp = np.log(np.maximum(mu_comp, 1e-15))
+        self._lMu_pair = np.log(np.maximum(mu_pair, 1e-15))
+        self._lMu_coh = np.log(np.maximum(mu_coh, 1e-15))
         self.Emin, self.Emax = float(E[0]), float(E[-1])
         self._build()
 
@@ -195,6 +211,11 @@ def _mc_core_numba(n_hist, seed, is_slab, R,
     g2 = np.zeros((ngrid, ngrid))
     rad_dep = np.zeros(rad_n)
     leak = np.zeros(n_hist)
+    # Массивы для треков (первые 20 частиц, до 500 шагов)
+    max_tracks = 20
+    max_steps = 500
+    tracks = np.zeros((max_tracks, max_steps, 3))
+    track_lengths = np.zeros(max_tracks, dtype=np.int32)
     leak_count = 0
     edep = edepsq = 0.0
     nph = nco = npa = nlk = nlk_uncoll = n_colls = backscatter_count = 0
@@ -215,6 +236,10 @@ def _mc_core_numba(n_hist, seed, is_slab, R,
             dx = st * np.cos(phi); dy = st * np.sin(phi); dz = ct
 
         E = E0; eh = 0.0; is_uncollided = True; local_colls = 0
+        if h < max_tracks:
+            step_idx = 0
+            tracks[h, step_idx] = [px, py, pz]
+            step_idx += 1
 
         while True:
             if is_slab:
@@ -260,6 +285,9 @@ def _mc_core_numba(n_hist, seed, is_slab, R,
                     break
 
             px += fp * dx; py += fp * dy; pz += fp * dz
+            if h < max_tracks and step_idx < max_steps:
+                tracks[h, step_idx] = [px, py, pz]
+                step_idx += 1
             n_colls += 1; is_uncollided = False; local_colls += 1
             r = np.random.random()
 
@@ -320,9 +348,11 @@ def _mc_core_numba(n_hist, seed, is_slab, R,
             if final: break
 
         edep += eh; edepsq += eh * eh
+        if h < max_tracks:
+            track_lengths[h] = step_idx
         if local_colls < 30: coll_hist[local_colls] += 1
 
-    return (edep, edepsq, nph, nco, npa, nlk, nlk_uncoll, n_colls, g2, rad_dep, leak[:leak_count], coll_hist, theta_hist, backscatter_count)
+    return (edep, edepsq, nph, nco, npa, nlk, nlk_uncoll, n_colls, g2, rad_dep, leak[:leak_count], coll_hist, theta_hist, backscatter_count, tracks, track_lengths)
 
 
 def _mc_worker(args):
@@ -364,7 +394,7 @@ def gamma_mc(mat, R, spec_lines, n_hist, seed=42, ngrid=64, e_cut=0.001,
     n_procs = 1  # <--- ПРИНУДИТЕЛЬНО 1 ПРОЦЕСС ДЛЯ GUI
 
     if n_hist < 100000 or n_procs == 1:
-        edep, edepsq, nph, nco, npa, nlk, nlk_uncoll, n_colls, g2, rad_dep, leak_arr, coll_hist, theta_hist, backscatter_count = _mc_worker((
+        edep, edepsq, nph, nco, npa, nlk, nlk_uncoll, n_colls, g2, rad_dep, leak_arr, coll_hist, theta_hist, backscatter_count, tracks, track_lengths = _mc_worker((
             n_hist, seed, geom == "slab", R, mat._tm, mat._c1, mat._c2, mat._t0, mat._sc,
             n_layers, tm_L, c1_L, c2_L, t0_L, sc_L, layer_starts, layer_ends, total_thick,
             Es, cdf, ngrid, gsc, rad_n, dr, e_cut
@@ -482,6 +512,8 @@ def gamma_mc(mat, R, spec_lines, n_hist, seed=42, ngrid=64, e_cut=0.001,
         "mu_rho": mat.mu_rho(max(meanE, mat.Emin)),
         "dose_avg": dose,               # Средняя доза по всему объему
         "dose_detector": dose_detector, # Доза за защитой (в детекторе)
+        "tracks": tracks,
+        "track_lengths": track_lengths,
     }
 def attenuation_curve(mat, spec_lines, n_hist, thicknesses, seed=42):
     """Возвращает [(thickness, transmission_model, transmission_theory)] для построения кривой ослабления"""
@@ -539,12 +571,6 @@ def sp_heavy(T, mass, z, mat):
         if delta < 0: delta = 0.0 
     
     bethe_term = 0.5*math.log(arg) - b2 - delta/2.0
-    
-    # ЕДИНСТВЕННЫЙ И ФИНАЛЬНЫЙ ФИКС: 
-    # Гауссов "колокол", который точно срезает квантовую горку на 40 МэВ
-    if T < 150.0:
-        correction = 0.52 * math.exp(-((T - 30.0)**2) / (2 * 20.0**2))
-        bethe_term -= correction
     
     return max(K_BB*z**2*ZA/b2*bethe_term, 0.0) * mat["rho"]
 
