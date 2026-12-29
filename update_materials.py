@@ -1,5 +1,5 @@
 import json
-import numpy as np
+import os
 import xraylib
 
 COMPOSITIONS = {
@@ -42,7 +42,69 @@ COMPOSITIONS = {
     "liquid_lead_bismuth": {"Pb": 0.445, "Bi": 0.555},
     "carbon_dioxide": {"C": 0.273, "O": 0.727},
     "methane": {"C": 0.749, "H": 0.251},
-    "nai": {"Na": 0.153, "I": 0.847}
+    "nai": {"Na": 0.153, "I": 0.847},
+    # Полимеры и органические материалы
+    "polypropylene": {"C": 0.857, "H": 0.143},
+    "polystyrene": {"C": 0.923, "H": 0.077},
+    "pvc": {"C": 0.384, "H": 0.048, "Cl": 0.568},
+    "nylon": {"C": 0.637, "H": 0.097, "N": 0.124, "O": 0.142},
+    "rubber": {"C": 0.882, "H": 0.118},
+    "polycarbonate": {"C": 0.756, "H": 0.055, "O": 0.189},
+    "kapton": {"C": 0.691, "H": 0.026, "N": 0.073, "O": 0.210},
+    "mylar": {"C": 0.625, "H": 0.042, "O": 0.333},
+    "epoxy": {"C": 0.750, "H": 0.070, "O": 0.180},
+    "silicone": {"C": 0.324, "H": 0.081, "O": 0.216, "Si": 0.378},
+    "neoprene": {"C": 0.543, "H": 0.057, "Cl": 0.400},
+    "bakelite": {"C": 0.750, "H": 0.060, "O": 0.190},
+    "paper": {"C": 0.444, "H": 0.062, "O": 0.494},
+    "wood": {"C": 0.500, "H": 0.060, "O": 0.440},
+    # Строительные и природные материалы
+    "ice": {"H": 0.112, "O": 0.888},
+    "snow": {"H": 0.112, "O": 0.888},
+    "brick": {"O": 0.500, "Si": 0.300, "Al": 0.100, "Fe": 0.050, "Ca": 0.050},
+    "granite": {"O": 0.480, "Si": 0.340, "Al": 0.080, "K": 0.040, "Na": 0.030, "Fe": 0.030},
+    "limestone": {"Ca": 0.400, "C": 0.120, "O": 0.480},
+    "asphalt": {"C": 0.850, "H": 0.100, "S": 0.050},
+    "borosilicate_glass": {"Si": 0.380, "O": 0.530, "B": 0.040, "Na": 0.030, "Al": 0.010, "K": 0.010},
+    # Керамика, оксиды, карбиды, соли
+    "sapphire": {"Al": 0.529, "O": 0.471},
+    "quartz": {"Si": 0.467, "O": 0.533},
+    "lithium_fluoride": {"Li": 0.268, "F": 0.732},
+    "lithium_hydride": {"Li": 0.874, "H": 0.126},
+    "beryllium_oxide": {"Be": 0.360, "O": 0.640},
+    "boron_carbide": {"B": 0.783, "C": 0.217},
+    "silicon_carbide": {"Si": 0.700, "C": 0.300},
+    "titanium_hydride": {"Ti": 0.960, "H": 0.040},
+    "zirconium_hydride": {"Zr": 0.978, "H": 0.022},
+    "lead_oxide": {"Pb": 0.928, "O": 0.072},
+    "bismuth_oxide": {"Bi": 0.897, "O": 0.103},
+    "uo2": {"U": 0.881, "O": 0.119},
+    "wc": {"W": 0.939, "C": 0.061},
+    "thorium_oxide": {"Th": 0.878, "O": 0.122},
+    "potassium_iodide": {"K": 0.236, "I": 0.764},
+    "calcium_fluoride": {"Ca": 0.513, "F": 0.487},
+    "magnesium_oxide": {"Mg": 0.603, "O": 0.397},
+    "aluminum_nitride": {"Al": 0.660, "N": 0.340},
+    "sodium_chloride": {"Na": 0.393, "Cl": 0.607},
+    # Сплавы
+    "brass": {"Cu": 0.650, "Zn": 0.350},
+    "bronze": {"Cu": 0.880, "Sn": 0.120},
+    "nichrome": {"Ni": 0.800, "Cr": 0.200},
+    "kovar": {"Fe": 0.540, "Ni": 0.290, "Co": 0.170},
+    "solder": {"Sn": 0.630, "Pb": 0.370},
+    "steel_321": {"Fe": 0.700, "Cr": 0.180, "Ni": 0.100, "Ti": 0.020},
+    "steel_430": {"Fe": 0.820, "Cr": 0.180},
+    "hastelloy": {"Ni": 0.570, "Cr": 0.160, "Mo": 0.160, "Fe": 0.060, "W": 0.040, "Co": 0.010},
+    "monel": {"Ni": 0.670, "Cu": 0.300, "Fe": 0.030},
+    "ferrite": {"Fe": 0.724, "O": 0.276},
+    "hematite": {"Fe": 0.699, "O": 0.301},
+    # Биологические материалы (ICRU)
+    "blood": {"H": 0.102, "C": 0.110, "N": 0.033, "O": 0.745, "Na": 0.001,
+              "P": 0.001, "S": 0.002, "Cl": 0.003, "K": 0.002, "Ca": 0.001},
+    "brain": {"H": 0.107, "C": 0.145, "N": 0.022, "O": 0.712, "Na": 0.002,
+              "P": 0.002, "S": 0.002, "Cl": 0.003, "K": 0.004, "Ca": 0.001},
+    "liver": {"H": 0.102, "C": 0.139, "N": 0.030, "O": 0.716, "Na": 0.002,
+              "P": 0.003, "S": 0.003, "Cl": 0.002, "K": 0.003},
 }
 
 ELEMENTS = {
@@ -52,7 +114,9 @@ ELEMENTS = {
     "cobalt": "Co", "nickel": "Ni", "copper": "Cu", "zinc": "Zn", "gallium": "Ga", "germanium": "Ge",
     "silver": "Ag", "cadmium": "Cd", "indium": "In", "tin": "Sn", "antimony": "Sb", "tungsten": "W",
     "gold": "Au", "mercury": "Hg", "lead": "Pb", "bismuth": "Bi", "thorium": "Th", "uranium": "U",
-    "graphite": "C", "steel": "Fe"
+    "graphite": "C", "steel": "Fe",
+    "molybdenum": "Mo", "niobium": "Nb", "vanadium": "V",
+    "antimony": "Sb", "indium": "In", "gallium": "Ga", "germanium": "Ge"
 }
 
 DENSITIES = {
@@ -78,6 +142,31 @@ DENSITIES = {
     "heavy_water": 1.11, "liquid_lead_bismuth": 10.5,
     "carbon_dioxide": 0.00198, "methane": 0.0007, "nai": 3.67,
     "liquid_sodium": 0.93, "liquid_lead": 10.6, "helium": 0.000178,
+    "molybdenum": 10.28, "niobium": 8.57, "vanadium": 6.11,
+    "indium": 7.31, "zirconium": 6.52,
+    # Полимеры и органика
+    "polypropylene": 0.90, "polystyrene": 1.05, "pvc": 1.40,
+    "nylon": 1.14, "rubber": 1.10, "polycarbonate": 1.20,
+    "kapton": 1.42, "mylar": 1.40, "epoxy": 1.20, "silicone": 0.97,
+    "neoprene": 1.23, "bakelite": 1.40, "paper": 0.80, "wood": 0.60,
+    # Строительные и природные
+    "ice": 0.917, "snow": 0.30, "brick": 1.80, "granite": 2.70,
+    "limestone": 2.71, "asphalt": 2.30, "borosilicate_glass": 2.23,
+    # Керамика, оксиды, карбиды, соли
+    "sapphire": 3.95, "quartz": 2.20, "lithium_fluoride": 2.64,
+    "lithium_hydride": 0.78, "beryllium_oxide": 3.01, "boron_carbide": 2.52,
+    "silicon_carbide": 3.21, "titanium_hydride": 3.91,
+    "zirconium_hydride": 5.60, "lead_oxide": 9.53, "bismuth_oxide": 8.90,
+    "uo2": 10.97, "wc": 15.6, "thorium_oxide": 10.0,
+    "potassium_iodide": 3.13, "calcium_fluoride": 3.18,
+    "magnesium_oxide": 3.58, "aluminum_nitride": 3.26,
+    "sodium_chloride": 2.16,
+    # Сплавы
+    "brass": 8.50, "bronze": 8.80, "nichrome": 8.40, "kovar": 8.36,
+    "solder": 8.40, "steel_321": 8.00, "steel_430": 7.75,
+    "hastelloy": 8.89, "monel": 8.80, "ferrite": 5.20, "hematite": 5.25,
+    # Биологические
+    "blood": 1.06, "brain": 1.04, "liver": 1.06,
 }
 
 NEW_PROPS = {
@@ -98,70 +187,96 @@ NEW_PROPS = {
 }
 
 E_LIST = [0.01, 0.015, 0.02, 0.03, 0.04, 0.05, 0.06, 0.08, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+XCOM_PATH = os.path.join(BASE_DIR, "data", "xcom_elements.json")
+
+with open(XCOM_PATH, encoding="utf-8") as f:
+    XCOM = json.load(f)
+
+for sym, rec in XCOM.items():
+    if len(rec["E"]) != len(E_LIST) or any(abs(a - b) > 1e-9 for a, b in zip(rec["E"], E_LIST)):
+        raise ValueError(f"XCOM: сетка энергий для {sym} не совпадает с E_LIST")
+
+
+def get_mu_partial(mat_name, idx):
+    """Возвращает (mu_photo, mu_incoherent, mu_coherent, mu_pair) в см²/г.
+
+    Данные — NIST XCOM (PIC, cm²/g). Для соединений применяется правило
+    аддитивности Брэгга с нормировкой весовых долей на 1.
+    """
+    if mat_name in ELEMENTS:
+        rec = XCOM[ELEMENTS[mat_name]]
+        return (rec["photo"][idx], rec["incoh"][idx], rec["coh"][idx],
+                rec["pair_nuc"][idx] + rec["pair_ele"][idx])
+
+    comp = COMPOSITIONS.get(mat_name)
+    if not comp:
+        raise KeyError(f"Нет состава для материала: {mat_name}")
+
+    total_w = sum(w for k, w in comp.items() if k not in ("Z", "A", "rho"))
+    if total_w <= 0:
+        raise ValueError(f"Нулевая сумма весов для материала: {mat_name}")
+
+    mu_pe = mu_comp = mu_coh = mu_pair = 0.0
+    for sym, weight in comp.items():
+        if sym in ("Z", "A", "rho"):
+            continue
+        wf = weight / total_w
+        rec = XCOM[sym]
+        mu_pe += wf * rec["photo"][idx]
+        mu_comp += wf * rec["incoh"][idx]
+        mu_coh += wf * rec["coh"][idx]
+        mu_pair += wf * (rec["pair_nuc"][idx] + rec["pair_ele"][idx])
+    return mu_pe, mu_comp, mu_coh, mu_pair
+
+
 data = {}
 
-def get_mu_partial(mat_name, E_MeV):
-    E_keV = E_MeV * 1000.0
-    mu_pe = mu_comp = mu_coh = mu_pair = 0.0
-    
-    NIST_FALLBACK = {
-        "lead": {1.0: 0.07102, 10.0: 0.04972},
-        "water": {1.0: 0.07072, 10.0: 0.02219},
-        "iron": {1.0: 0.05995, 10.0: 0.02994},
-        "aluminum": {1.0: 0.06146, 10.0: 0.02318},
-        "concrete": {1.0: 0.06369, 10.0: 0.02744},
-        "air": {1.0: 0.07072, 10.0: 0.02219}
-    }
-    
-    if E_MeV >= 1.0 and mat_name in NIST_FALLBACK and E_MeV in NIST_FALLBACK[mat_name]:
-        val = NIST_FALLBACK[mat_name][E_MeV]
-        return val * 0.1, val * 0.8, val * 0.1, 0.0
+def _comp_z_a(comp):
+    """Эффективные Z и A по весовым долям элементов.
 
-    if mat_name in ELEMENTS:
-        Z = xraylib.SymbolToAtomicNumber(ELEMENTS[mat_name])
-        try: mu_pe = xraylib.CS_Photo(Z, E_keV)
-        except: pass
-        try: mu_comp = xraylib.CS_Compt(Z, E_keV)
-        except: pass
-        try: mu_coh = xraylib.CS_Rayl(Z, E_keV)
-        except: pass
-        try: mu_pair = xraylib.CS_Pair(Z, E_keV) + xraylib.CS_Triplet(Z, E_keV)
-        except: pass
-    else:
-        comp = COMPOSITIONS.get(mat_name)
-        if not comp: return 0, 0, 0, 0
-        for elem, weight in comp.items():
-            try:
-                Z = xraylib.SymbolToAtomicNumber(elem)
-                mu_pe += weight * xraylib.CS_Photo(Z, E_keV)
-                mu_comp += weight * xraylib.CS_Compt(Z, E_keV)
-                mu_coh += weight * xraylib.CS_Rayl(Z, E_keV)
-                mu_pair += weight * (xraylib.CS_Pair(Z, E_keV) + xraylib.CS_Triplet(Z, E_keV))
-            except: pass
-    return mu_pe, mu_comp, mu_coh, mu_pair
+    Используется взвешенное по массовым долям усреднение; точная
+    электронная плотность Z/A для заряженных частиц считается отдельно
+    в physics._comp_props по числу атомов.
+    """
+    total_w = sum(w for k, w in comp.items() if k not in ("Z", "A", "rho"))
+    if total_w <= 0:
+        raise ValueError("Нулевая сумма весов состава")
+    z_sum = 0.0
+    a_sum = 0.0
+    for sym, w in comp.items():
+        if sym in ("Z", "A", "rho"):
+            continue
+        if sym not in XCOM:
+            raise KeyError(f"Нет данных NIST XCOM для элемента {sym}")
+        z = float(xraylib.SymbolToAtomicNumber(sym))
+        a = float(xraylib.AtomicWeight(int(z)))
+        z_sum += w * z
+        a_sum += w * a
+    return round(z_sum / total_w, 3), round(a_sum / total_w, 3)
+
 
 # --- ГЛАВНЫЙ ЦИКЛ ГЕНЕРАЦИИ ---
 for mat_name in COMPOSITIONS:
     comp = COMPOSITIONS[mat_name]
-    # Берем Z и A из COMPOSITIONS, если это чистый элемент
     if "Z" in comp and "A" in comp:
         z, a = comp["Z"], comp["A"]
     else:
-        z = NEW_PROPS.get(mat_name, {}).get("Z", 10)
-        a = NEW_PROPS.get(mat_name, {}).get("A", 20)
-        
+        z, a = _comp_z_a(comp)
+
     rho = DENSITIES.get(mat_name, comp.get("rho", 1.0))
     props = {"Z": z, "A": a, "rho": rho}
 
     mu_pe_list, mu_comp_list, mu_coh_list, mu_pair_list, mu_total_list = [], [], [], [], []
-    for E in E_LIST:
-        pe, c, coh, pair = get_mu_partial(mat_name, E)
+    for idx, E in enumerate(E_LIST):
+        pe, c, coh, pair = get_mu_partial(mat_name, idx)
         mu_t = pe + c + coh + pair
-        if mu_t <= 1e-10:
-            mu_t = 1e-5; pe = 1e-5
+        if mu_t <= 0:
+            raise ValueError(f"{mat_name} @ {E} МэВ: неположительный mu = {mu_t}")
         mu_total_list.append(mu_t); mu_pe_list.append(pe)
         mu_comp_list.append(c); mu_coh_list.append(coh); mu_pair_list.append(pair)
-        
+
     data[mat_name] = {
         "E": E_LIST, "mu": mu_total_list, "mu_pe": mu_pe_list,
         "mu_comp": mu_comp_list, "mu_coh": mu_coh_list, "mu_pair": mu_pair_list,
@@ -169,19 +284,22 @@ for mat_name in COMPOSITIONS:
     }
 
 for elem_name, sym in ELEMENTS.items():
-    props = NEW_PROPS.get(elem_name, {"Z": xraylib.SymbolToAtomicNumber(sym), "A": 20})
-    props["rho"] = DENSITIES.get(elem_name, 1.0)
-    
+    z = float(xraylib.SymbolToAtomicNumber(sym))
+    props = dict(NEW_PROPS.get(elem_name, {}))
+    props.setdefault("Z", z)
+    props.setdefault("A", float(xraylib.AtomicWeight(int(props["Z"]))))
+    props["rho"] = DENSITIES.get(elem_name, props.get("rho", 1.0))
+
     mu_pe_list, mu_comp_list, mu_coh_list, mu_pair_list, mu_total_list = [], [], [], [], []
-    for E in E_LIST:
-        pe, comp, coh, pair = get_mu_partial(elem_name, E)
+    for idx, E in enumerate(E_LIST):
+        pe, comp, coh, pair = get_mu_partial(elem_name, idx)
         mu_t = pe + comp + coh + pair
-        if mu_t <= 1e-10:
-            mu_t = 1e-5; pe = 1e-5
+        if mu_t <= 0:
+            raise ValueError(f"{elem_name} @ {E} МэВ: неположительный mu = {mu_t}")
         mu_total_list.append(mu_t); mu_pe_list.append(pe); mu_comp_list.append(comp); mu_coh_list.append(coh); mu_pair_list.append(pair)
     data[elem_name] = {"E": E_LIST, "mu": mu_total_list, "mu_pe": mu_pe_list, "mu_comp": mu_comp_list, "mu_coh": mu_coh_list, "mu_pair": mu_pair_list, "v": True}
     data[elem_name].update(props)
 
-with open("data/materials.json", "w", encoding="utf-8") as f:
+with open(os.path.join(BASE_DIR, "data", "materials.json"), "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
-print("Готово! materials.json перезаписан.")
+print("Готово! materials.json перезаписан (NIST XCOM).")

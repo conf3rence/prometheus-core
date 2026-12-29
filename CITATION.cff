@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "Если вы используете этот код в своей работе, пожалуйста, цитируйте его следующим образом."
 title: "Prometheus Core: Monte Carlo Simulation of Gamma, Charged Particles, and Neutrons"
-abstract: "Программный комплекс для симуляции переноса излучения (70 материалов, 55 изотопов) с верификацией по NIST (XCOM, PSTAR), ICRP и ENDF/B. Включает JIT-оптимизацию через Numba, расчет SOBP, Docker-интеграцию, генерацию PDF-отчетов, ZIP баг-репортов и мониторинг через Discord."
-version: 5.1.0
-date-released: "2026-11-18"
+abstract: "Программный комплекс для симуляции переноса излучения (127 материалов, 53 изотопа) с верификацией по NIST (XCOM, PSTAR, ESTAR), ICRP-107 и ENDF/B. Включает JIT-оптимизацию через Numba, расчет SOBP, 4 геометрии гамма-Монте-Карло, 3D-треки, журнал расчетов, PDF/HTML-отчеты, центр верификации из 32 проверок, Docker-интеграцию и мониторинг через Discord."
+version: 5.3.0
+date-released: "2026-12-29"
 repository-code: "https://github.com"
 license: MIT
 

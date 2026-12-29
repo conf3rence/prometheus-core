@@ -1,0 +1,85 @@
+name: Build and Release Prometheus
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*' # Запускать при пуше тега (например, v5.3.0)
+  pull_request:
+  workflow_dispatch: # Позволяет запустить сборку вручную кнопкой на GitHub
+
+jobs:
+  tests:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+
+    - name: Run pytest (checks registry + core physics)
+      run: python -m pytest -q
+
+    - name: Run checks report
+      run: python checks.py
+
+  build-windows:
+    needs: tests
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    permissions:
+      contents: write # Нужно для создания релиза
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: '3.13'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+
+    - name: Run tests before build
+      run: python -m pytest -q
+
+    - name: Build EXE with PyInstaller
+      run: |
+        pyinstaller --noconfirm --onedir --windowed --name "PrometheusCore" --add-data "data;data" --collect-all PySide6 --collect-all xraylib --collect-all numba --collect-all llvmlite --collect-all matplotlib app.py
+      shell: powershell
+
+    - name: Archive Production Artifacts
+      run: |
+        Compress-Archive -Path dist\PrometheusCore\* -DestinationPath PrometheusCore_${{ github.ref_name }}.zip
+      shell: powershell
+
+    - name: Create Release
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v1
+      with:
+        files: PrometheusCore_${{ github.ref_name }}.zip
+        name: Prometheus Core ${{ github.ref_name }}
+        body: |
+          Windows-сборка Prometheus Core ${{ github.ref_name }} (PyInstaller, onedir).
+          Распакуйте архив и запустите `PrometheusCore.exe`.
+        draft: true
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

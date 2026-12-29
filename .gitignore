@@ -30,3 +30,5 @@ PrometheusCore-Lite*/
 PrometheusCore-Dev*/
 *.exe
 config.json
+# не нужный раст код/мусор
+rust_matrix_stats/
